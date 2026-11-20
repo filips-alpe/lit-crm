@@ -81,7 +81,7 @@
         <li class="px-3 py-2 text-sm" data-action={e.action} data-kind={e.kind}>
           <div class="flex flex-wrap items-baseline justify-between gap-x-3">
             <span class="text-stone-800">{summary(e)}</span>
-            <time class="text-xs text-stone-500" datetime={e.at}>
+            <time class="text-xs text-stone-500 tabular-nums" datetime={e.at}>
               {new Date(e.at).toLocaleString()}
             </time>
           </div>

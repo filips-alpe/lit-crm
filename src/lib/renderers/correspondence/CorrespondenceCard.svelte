@@ -91,11 +91,11 @@
 
       <!-- Handwritten address. -->
       <div class="relative mt-auto flex min-w-0 flex-col gap-0.5">
-        <span class="font-display text-[10px] tracking-widest text-stone-400 uppercase">
+        <span class="text-[10px] tracking-widest text-stone-400 uppercase">
           {outgoing ? m.safe_deft_orangutan_trust() : m.nice_game_dingo_support()}
         </span>
         {#if correspondent}
-          <PersonChip name={correspondent} color={type.color} class="min-w-0" />
+          <PersonChip name={correspondent} color={type.color} hand class="min-w-0" />
         {:else}
           <span class="font-hand text-xl text-stone-400">—</span>
         {/if}

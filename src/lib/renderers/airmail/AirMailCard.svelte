@@ -59,6 +59,7 @@
               color={type.color}
               account={creator}
               compact
+              hand
               class="min-w-0"
             />
           </div>
@@ -74,6 +75,7 @@
               color={type.color}
               account={creator}
               compact
+              hand
               class="min-w-0"
             />
           </div>

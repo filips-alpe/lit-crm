@@ -50,7 +50,7 @@
 
   {#if meta}
     <div class="pointer-events-none absolute top-1.5 right-2 z-10 flex items-center gap-1.5">
-      {#if date}<span class="text-[10px] text-stone-500">{date}</span>{/if}
+      {#if date}<span class="text-[10px] text-stone-500 tabular-nums">{date}</span>{/if}
       {#if creator}<AvatarImage user={creator} class="size-6" />{/if}
     </div>
   {/if}
