@@ -26,7 +26,7 @@ ordinal: 16000
 <!-- SECTION:DESCRIPTION:BEGIN -->
 itcrm's Orders screen (code, description, colour, status, creator, diff history, filter by code/description, sort by code or newest, soft delete/restore/hard delete) maps to lit-crm `Project`. The model, RLS and grants exist (a project is readable through grants, writable by its creator, assignee and admins) but there is no `/projects` route: projects can only be linked from a record form (`ProjectMultiselect`) or targeted by a grant, and `prisma.project.create/update/delete` is only called from the seed. Project edits are also not in `lit_history` (the triggers cover only `lit_record` and `lit_project_record`).
 
-Build the screen, add it to the nav (`src/lib/extensions/nav.ts`) and extend history to projects.
+itcrm Orders map onto lit-crm's existing project concept; projects stay their own model and are not records of a type (owner decision 2026-11-20). Build the screen, add it to the nav (`src/lib/extensions/nav.ts`) and extend history to projects.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
@@ -38,5 +38,5 @@ Build the screen, add it to the nav (`src/lib/extensions/nav.ts`) and extend his
 - [ ] #5 Project changes are captured in lit_history (new trigger, lit_record_history door and rls-oracle updated) and shown in a history panel on the project page, reusing RecordHistory
 - [ ] #6 Project colour is used where itcrm used it: project chip colour in the record list and, with the calendar ticket, event colour
 - [ ] #7 Server tests (repo + RLS), component tests, Playwright e2e for create, edit validation, deactivate/restore, and a restricted user
-- [ ] #8 Decision recorded in backlog/decisions before building: keep `Project` as a table (grants have a project scope, `ProjectRecord` is many-to-many, RLS and history triggers are built around it) or make projects records of a type linked through the record relation; the choice and its reasons are written down
+- [ ] #8 Builds on the existing lit-crm `Project` model (`lit_project`, `lit_project_record`, project-scoped grants, `lit_visible_project_ids()`); projects are not turned into records (owner decision 2026-11-20)
 <!-- AC:END -->
