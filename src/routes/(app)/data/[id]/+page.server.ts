@@ -35,6 +35,7 @@ import type { RecordConflictMessage } from '$lib/forms/conflict';
 import { applySchedule } from '$lib/server/forms/scheduleErrors';
 import * as m from '$lib/paraglide/messages.js';
 import { handedOffLocation } from '$lib/records/handOff';
+import { saveTemplate, TemplateLabelError, TemplateTargetError } from '$lib/server/repos/templates';
 
 function parseLayout(raw: unknown): FormLayout {
   const parsed = layoutSchema.safeParse(raw);
@@ -203,6 +204,29 @@ export const actions: Actions = {
     // with its new version, so the next save is checked against what the editor sees.
     const fresh = (await getRecordById(record.id)) ?? record;
     return message(await editForm(fresh, layout), { saved: true });
+  },
+
+  // Save as template (LIT-29): snapshot the stored record (not unsaved edits) under a label.
+  template: async (event) => {
+    requireUser(event);
+    const record = await getRecordById(event.params.id);
+    if (!record) error(404, m.cozy_late_capybara_greet());
+    const raw = (await event.request.formData()).get('label');
+    const layout = withoutMaskedAmounts(parseLayout(record.type.layout), record.amountsMasked);
+    try {
+      const saved = await saveTemplate({
+        label: typeof raw === 'string' ? raw : '',
+        typeId: record.typeId,
+        values: valuesFromRecord(layout, record),
+        projectIds: record.projects.map((p) => p.projectId),
+      });
+      return { templateSaved: { id: saved.id, label: saved.label } };
+    } catch (err) {
+      if (err instanceof TemplateLabelError) return fail(400, { templateError: 'label' as const });
+      if (err instanceof TemplateTargetError)
+        return fail(400, { templateError: 'target' as const });
+      throw err;
+    }
   },
 
   // Delete on a record soft-deletes it (LIT-23): it goes INACTIVE and can be restored or purged.

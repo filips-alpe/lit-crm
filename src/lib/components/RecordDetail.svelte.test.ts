@@ -367,7 +367,9 @@ describe('RecordDetail', () => {
         RecordDetail,
         base({ readOnly: false, lockCreator: true, maskedColumns: [] }, { canWrite: true }),
       );
-      await expect.element(page.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+      await expect
+        .element(page.getByRole('button', { name: 'Save', exact: true }))
+        .toBeInTheDocument();
       await expect.element(page.getByRole('button', { name: 'Delete record' })).toBeInTheDocument();
       expect(document.querySelector('[data-testid="record-deleted-banner"]')).toBeNull();
     });

@@ -485,3 +485,31 @@ describe('/data/[id] save action', () => {
     });
   });
 });
+
+describe('/data/[id] ?/template (LIT-29)', () => {
+  it('saves the stored record as a template; a blank label is a 400', async () => {
+    await prismaOwner.$executeRawUnsafe('SELECT lit_seed_system_types()');
+    const user = await makeUser();
+    const type = await addType({ code: `TPLSRC-${Date.now()}`, layout: textLayout });
+    const rec = await runAs(user.id, () =>
+      createRecord({ typeId: type.id, title: 'Weekly', text: 'Body', creatorId: user.id }),
+    );
+    const url = `/data/${rec.id}?/template`;
+    const bad = (await runAs(user.id, async () =>
+      actions.template(postEvent(url, rec.id, user, { label: '  ' })),
+    )) as { status: number; data: { templateError: string } };
+    expect(bad.status).toBe(400);
+    expect(bad.data.templateError).toBe('label');
+    const ok = (await runAs(user.id, async () =>
+      actions.template(postEvent(url, rec.id, user, { label: 'My template' })),
+    )) as { templateSaved: { label: string } };
+    expect(ok.templateSaved.label).toBe('My template');
+    const stored = await prismaOwner.record.findFirstOrThrow({
+      where: { title: 'My template', type: { code: 'record-template' } },
+    });
+    expect(JSON.parse(stored.text ?? '{}')).toMatchObject({
+      typeId: type.id,
+      fields: { title: 'Weekly', text: 'Body' },
+    });
+  });
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { prisma } from '$lib/prisma';
+import { prisma, prismaOwner } from '$lib/prisma';
+import { saveTemplate } from '$lib/server/repos/templates';
 import { addType } from '$lib/server/repos/types';
 import { actions, load } from './+page.server';
 import { load as layoutLoad } from './+layout.server';
@@ -35,7 +36,7 @@ describe('/record load', () => {
       layout: unknown;
       typeId: unknown;
     };
-    expect(data).toEqual({ form: null, layout: null, typeId: null });
+    expect(data).toEqual({ form: null, layout: null, typeId: null, templates: [] });
   });
 
   it('returns form + layout when ?type= points to a type with fields', async () => {
@@ -369,5 +370,32 @@ describe('/record save: schedulable types (LIT-28)', () => {
     expect(saved.status).toBeUndefined();
     const prow = await prisma.record.findFirstOrThrow({ where: { typeId: plain.id } });
     expect(prow.allDay).toBeNull();
+  });
+});
+
+describe('/record load templates (LIT-29)', () => {
+  it('lists only the templates of the chosen type, with layout-writable prefill', async () => {
+    await prismaOwner.$executeRawUnsafe('SELECT lit_seed_system_types()');
+    const user = await makeUser();
+    const layout = {
+      fields: [
+        { id: 'n', label: 'Note', kind: 'text' as const, writeTo: 'title' },
+        { id: 'b', label: 'Body', kind: 'text' as const, writeTo: 'text' },
+      ],
+    };
+    const a = await addType({ code: `TPL-A-${Date.now()}`, layout });
+    const b = await addType({ code: `TPL-B-${Date.now()}`, layout });
+    const tpl = (typeId: string, label: string) =>
+      saveTemplate({ label, typeId, values: { title: 'T', text: 'X' }, projectIds: [] });
+    const { runAs } = await import('$lib/server/db/context');
+    await runAs(user.id, () => tpl(a.id, 'For A'));
+    await runAs(user.id, () => tpl(b.id, 'For B'));
+    const data = (await runAs(user.id, async () =>
+      load(loadEvent(`/record?type=${a.id}`, user)),
+    )) as {
+      templates: { label: string; values: Record<string, unknown> }[];
+    };
+    expect(data.templates.map((t) => t.label)).toEqual(['For A']);
+    expect(data.templates[0].values).toEqual({ title: 'T', text: 'X' });
   });
 });

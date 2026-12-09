@@ -5,6 +5,7 @@
   import RecordField from '$lib/components/RecordField.svelte';
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
   import AllDayToggle from '$lib/components/AllDayToggle.svelte';
+  import TemplatePicker, { type TemplateChoice } from '$lib/components/TemplatePicker.svelte';
   import { setRecordOptions, type RecordFormOptions } from '$lib/forms/recordOptions';
   import * as m from '$lib/paraglide/messages.js';
 
@@ -13,11 +14,13 @@
     layout,
     typeId,
     options,
+    templates = [],
   }: {
     form: SuperValidated<Record<string, unknown>>;
     layout: FormLayout;
     typeId: string;
     options: RecordFormOptions;
+    templates?: TemplateChoice[];
   } = $props();
 
   // Provide the relation/project options to the field inputs below. The page keys
@@ -28,6 +31,14 @@
   // svelte-ignore state_referenced_locally
   const sf = superForm(form, { dataType: 'json' });
   const { form: formData, errors, message, enhance: saveEnhance, submitting } = sf;
+
+  // The blank form, so choosing another template (or none) starts from the defaults again.
+  // svelte-ignore state_referenced_locally
+  const blank = structuredClone($state.snapshot(form.data));
+
+  function applyTemplate(t: TemplateChoice | null) {
+    $formData = { ...blank, ...(t?.values ?? {}), projectIds: t?.projectIds ?? [] };
+  }
 
   const failure = $derived(($message as { error?: string } | undefined)?.error);
   const savedId = $derived(($message as { saved?: { id: string } } | undefined)?.saved?.id);
@@ -46,6 +57,7 @@
   class="mx-auto mt-4 flex w-full max-w-[545px] flex-col gap-4 px-3 sm:px-0"
   use:saveEnhance
 >
+  <TemplatePicker {templates} onPick={applyTemplate} />
   <ProjectMultiselect
     selected={selectedProjects}
     onChange={(ids) => (($formData.projectIds as unknown) = ids)}

@@ -63,7 +63,13 @@
 {#if data.form && data.layout && data.typeId}
   <!-- Same route for every ?type=, so key the form: its options context and superForm are one-shot. -->
   {#key data.typeId}
-    <RecordForm form={data.form} layout={data.layout} typeId={data.typeId} options={data.options} />
+    <RecordForm
+      form={data.form}
+      layout={data.layout}
+      typeId={data.typeId}
+      options={data.options}
+      templates={data.templates}
+    />
   {/key}
 {:else}
   <p class="mx-auto mt-6 max-w-[545px] px-3 text-center text-sm text-stone-500 sm:px-0">

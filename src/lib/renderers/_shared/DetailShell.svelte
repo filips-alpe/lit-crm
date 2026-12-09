@@ -9,6 +9,8 @@
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
   import ScheduleBadge from '$lib/components/ScheduleBadge.svelte';
   import AllDayToggle from '$lib/components/AllDayToggle.svelte';
+  import SaveAsTemplate from '$lib/components/SaveAsTemplate.svelte';
+  import { RECORD_TEMPLATE_TYPE_CODE } from '$lib/records/templates';
   import { formatDate } from '$lib/utils/formatDate';
   import { getRecordOptions } from '$lib/forms/recordOptions';
   import { arrayFieldErrors } from '$lib/forms/layout';
@@ -40,7 +42,12 @@
   const readOnly = !!getRecordOptions().access?.readOnly;
   const canDelete = $derived(record.canWrite !== false && getRecordOptions().access !== undefined);
   const deleted = $derived(record.status === 'INACTIVE');
-  const actionUrl = (name: 'save' | 'delete' | 'restore' | 'purge') =>
+  const canTemplate = $derived(
+    !deleted &&
+      getRecordOptions().access !== undefined &&
+      record.type.code !== RECORD_TEMPLATE_TYPE_CODE,
+  );
+  const actionUrl = (name: 'save' | 'delete' | 'restore' | 'purge' | 'template') =>
     `${resolve('/(app)/data/[id]', { id: record.id })}?/${name}`;
   // Purge cannot be undone, so it asks first, in the page.
   let confirmingPurge = $state(false);
@@ -165,4 +172,7 @@
       >{m.civil_inclusive_mole_treat()}</button
     >
   </form>
+{/if}
+{#if canTemplate}
+  <SaveAsTemplate action={actionUrl('template')} />
 {/if}
