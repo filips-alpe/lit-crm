@@ -1,0 +1,214 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prismaOwner } from '$lib/prisma';
+import { runAs } from '$lib/server/db/context';
+import { makeWorld, type World } from '$lib/server/db/rls.testutil';
+import { getRecordNeighbors, listRecords, type ListRecordsOptions } from './records';
+
+// LIT-19 list query against the database, under RLS (see makeWorld for the base world):
+//   memo   a second type whose layout writes `note` and `footNote` (text), never `title`
+//   M1     memo by alice, note "Quarterly zebra report", footNote "signed", title "ghost"
+//   M2     memo by alice, assigned to bob, note "zebra"
+//   RO     note-type record created by alice, OWNED by bob, title "zebra secret", sum 77
+let w: World;
+let memo: { id: string };
+let m1: { id: string };
+let m2: { id: string };
+let ro: { id: string };
+beforeEach(async () => {
+  vi.stubEnv('LIT_DB_OWNER_FALLBACK', '');
+  w = await makeWorld();
+  memo = await prismaOwner.type.create({
+    data: {
+      code: 'memo',
+      layout: {
+        fields: [
+          { id: 'note', label: 'Note', kind: 'text', writeTo: 'note' },
+          { id: 'foot', label: 'Foot', kind: 'text', writeTo: 'footNote' },
+          { id: 'hours', label: 'Hours', kind: 'number', writeTo: 'hours' },
+        ],
+      },
+    },
+  });
+  m1 = await prismaOwner.record.create({
+    data: {
+      typeId: memo.id,
+      creatorId: w.alice.id,
+      note: 'Quarterly zebra report',
+      footNote: 'signed',
+      title: 'ghost',
+      hours: 5,
+    },
+  });
+  m2 = await prismaOwner.record.create({
+    data: { typeId: memo.id, creatorId: w.alice.id, assigneeId: w.bob.id, note: 'zebra' },
+  });
+  ro = await prismaOwner.record.create({
+    data: {
+      typeId: w.type.id,
+      creatorId: w.alice.id,
+      ownerId: w.bob.id,
+      title: 'zebra secret',
+      sum: 77,
+    },
+  });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const ids = (uid: string, options: ListRecordsOptions) =>
+  runAs(uid, async () => (await listRecords({ pageSize: 100, ...options })).rows.map((r) => r.id));
+const range = (min: number | null, max: number | null) => ({ min, max });
+
+describe('search', () => {
+  it('matches a text column only where the type layout writes it', async () => {
+    // "ghost" sits in M1's title, but memo's layout never writes title.
+    expect(await ids(w.alice.id, { search: 'ghost' })).toEqual([]);
+    expect(await ids(w.alice.id, { search: 'QUARTERLY' })).toEqual([m1.id]);
+    // footNote is a layout text column like any other.
+    expect(await ids(w.alice.id, { search: 'signed' })).toEqual([m1.id]);
+    // note-type layout writes title: R1 matches by title.
+    expect(await ids(w.alice.id, { search: 'r1' })).toEqual([w.r1.id]);
+  });
+
+  it('every word must match, each anywhere', async () => {
+    expect((await ids(w.alice.id, { search: 'zebra' })).sort()).toEqual([m1.id, m2.id].sort());
+    expect(await ids(w.alice.id, { search: 'zebra report' })).toEqual([m1.id]);
+    expect(await ids(w.alice.id, { search: 'zebra nowhere' })).toEqual([]);
+    // "memo" (type code) + "bob" (assignee username) narrow to M2.
+    expect(await ids(w.alice.id, { search: 'memo bob' })).toEqual([m2.id]);
+  });
+
+  it('matches type code, project code, creator and assignee', async () => {
+    expect((await ids(w.alice.id, { search: 'memo' })).sort()).toEqual([m1.id, m2.id].sort());
+    // Project P links R1 only; "P" also matches inside other words, so pin with the type.
+    expect(await ids(w.alice.id, { search: 'P', typeIds: [w.type.id] })).toContain(w.r1.id);
+    // Creator by name ("ALICE"), assignee by username.
+    expect(await ids(w.alice.id, { search: 'alice', typeIds: [memo.id] })).toHaveLength(2);
+    expect(await ids(w.alice.id, { search: 'BOB', typeIds: [memo.id] })).toEqual([m2.id]);
+  });
+
+  it('respects RLS: a record the user cannot read never matches', async () => {
+    expect(await ids(w.bob.id, { search: 'r1' })).toEqual([]);
+    expect(await ids(w.bob.id, { search: 'r2' })).toEqual([w.r2.id]);
+    expect(await ids(w.dora.id, { search: 'r2' })).toEqual([w.r2.id]);
+    expect(await ids(w.dora.id, { search: 'zebra' })).toEqual([]);
+  });
+});
+
+describe('owned records', () => {
+  it('never match for anyone but the owner, under any filter', async () => {
+    for (const uid of [w.alice.id, w.admin.id, w.dora.id]) {
+      expect(await ids(uid, { search: 'secret' })).toEqual([]);
+      expect(await ids(uid, { id: ro.id })).toEqual([]);
+      expect(await ids(uid, { amounts: { sum: range(77, 77) } })).toEqual([]);
+      expect(await ids(uid, { creatorId: w.alice.id, typeIds: [w.type.id] })).not.toContain(ro.id);
+    }
+    expect(await ids(w.bob.id, { search: 'secret' })).toEqual([ro.id]);
+    expect(await ids(w.bob.id, { amounts: { sum: range(77, 77) } })).toEqual([ro.id]);
+  });
+
+  it('do not count in the total for others', async () => {
+    const total = (uid: string) =>
+      runAs(uid, async () => (await listRecords({ search: 'zebra' })).total);
+    expect(await total(w.alice.id)).toBe(2);
+    expect(await total(w.admin.id)).toBe(2);
+    // bob: RO (owner) + M2 (assignee).
+    expect(await total(w.bob.id)).toBe(2);
+  });
+});
+
+describe('amount filters', () => {
+  it('filter on min, max and exact through the amounts door', async () => {
+    expect(await ids(w.alice.id, { amounts: { sum: range(90, null) } })).toEqual([w.r1.id]);
+    expect(
+      await ids(w.admin.id, { amounts: { sum: range(null, 60) } }).then((r) => r.sort()),
+    ).toEqual([w.r2.id, w.rh.id].sort());
+    expect(await ids(w.admin.id, { amounts: { total: range(55, 55) } })).toEqual([w.r2.id]);
+    expect(await ids(w.alice.id, { amounts: { hours: range(3, 10) } })).toEqual([m1.id]);
+    // Every amount filter must hold.
+    expect(
+      await ids(w.admin.id, { amounts: { sum: range(100, 100), total: range(null, 100) } }),
+    ).toEqual([]);
+  });
+
+  it('a masked amount never matches: no amount oracle', async () => {
+    // dora reads R2 through a grant that hides amounts.
+    expect(await ids(w.dora.id, {})).toEqual([w.r2.id]);
+    for (const r of [range(50, 50), range(null, 1000), range(0, null)]) {
+      expect(await ids(w.dora.id, { amounts: { sum: r } })).toEqual([]);
+    }
+    expect(await ids(w.dora.id, { amounts: { total: range(55, 55) } })).toEqual([]);
+    // bob, the creator, reads the amount and matches.
+    expect(await ids(w.bob.id, { amounts: { sum: range(50, 50) } })).toEqual([w.r2.id]);
+  });
+
+  it('combines with other filters', async () => {
+    expect(await ids(w.alice.id, { search: 'quarterly', amounts: { hours: range(5, 5) } })).toEqual(
+      [m1.id],
+    );
+    expect(await ids(w.alice.id, { search: 'zebra', amounts: { hours: range(6, null) } })).toEqual(
+      [],
+    );
+  });
+});
+
+describe('text filters', () => {
+  it('contains on one known column, case-insensitive', async () => {
+    expect(await ids(w.alice.id, { text: { footNote: 'SIGN' } })).toEqual([m1.id]);
+    expect((await ids(w.alice.id, { text: { note: 'zebra' } })).sort()).toEqual(
+      [m1.id, m2.id].sort(),
+    );
+    expect(await ids(w.alice.id, { text: { title: 'secret' } })).toEqual([]);
+  });
+});
+
+describe('getRecordNeighbors', () => {
+  // Fixed creation times so order is deterministic: A oldest ... D newest, all alice's.
+  let a: { id: string };
+  let b: { id: string };
+  let c: { id: string };
+  let d: { id: string };
+  beforeEach(async () => {
+    const at = (n: number) => new Date(Date.UTC(2030, 0, n));
+    const mk = (title: string, n: number, extra: Record<string, unknown> = {}) =>
+      prismaOwner.record.create({
+        data: { typeId: w.type.id, creatorId: w.alice.id, title, createdAt: at(n), ...extra },
+      });
+    a = await mk('nb A', 1);
+    b = await mk('nb B', 2);
+    // Owned by bob, between B and C: alice never steps onto it.
+    await mk('nb hidden', 3, { ownerId: w.bob.id });
+    c = await mk('nb C', 4);
+    d = await mk('nb D', 5);
+  });
+  const nb = (uid: string, id: string, options: ListRecordsOptions) =>
+    runAs(uid, () => getRecordNeighbors(id, options));
+
+  it('follows the list order (desc: prev is newer) and skips owned records', async () => {
+    const options: ListRecordsOptions = { search: 'nb' };
+    expect(await ids(w.alice.id, options)).toEqual([d.id, c.id, b.id, a.id]);
+    expect(await nb(w.alice.id, c.id, options)).toEqual({ prevId: d.id, nextId: b.id });
+    expect(await nb(w.alice.id, b.id, options)).toEqual({ prevId: c.id, nextId: a.id });
+    expect(await nb(w.alice.id, d.id, options)).toEqual({ prevId: null, nextId: c.id });
+    expect(await nb(w.alice.id, a.id, options)).toEqual({ prevId: b.id, nextId: null });
+  });
+
+  it('asc order flips prev and next', async () => {
+    const options: ListRecordsOptions = { search: 'nb', sortDir: 'asc' };
+    expect(await nb(w.alice.id, b.id, options)).toEqual({ prevId: a.id, nextId: c.id });
+  });
+
+  it('uses the same filters as the list', async () => {
+    const options: ListRecordsOptions = { search: 'nb', text: { title: 'nb A' } };
+    expect(await nb(w.alice.id, a.id, options)).toEqual({ prevId: null, nextId: null });
+    // A record outside the filtered list still gets neighbours from the filtered set.
+    expect(await nb(w.alice.id, w.r1.id, { search: 'nb' })).toEqual({
+      prevId: a.id,
+      nextId: null,
+    });
+  });
+
+  it('is empty for a record the user cannot read', async () => {
+    expect(await nb(w.bob.id, w.r1.id, {})).toEqual({ prevId: null, nextId: null });
+    expect(await nb(w.alice.id, ro.id, {})).toEqual({ prevId: null, nextId: null });
+  });
+});
