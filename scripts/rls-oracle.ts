@@ -901,6 +901,91 @@ async function softDeleteStep(
   return `soft delete ${landed} landed, ${refusedN} refused`;
 }
 
+// ---------- project history (LIT-20) ----------
+/**
+ * Project writes as app users are captured on lit_project and read through
+ * lit_project_history(). Random actors edit random projects (each edit a fresh description, so
+ * every landed write is one UPDATE row); a write lands exactly when the oracle says the actor
+ * may write the project. Then every user (and nobody) reads every touched project's history:
+ * the rows (actor, changed) must equal the landed writes, newest first, when the oracle says
+ * the user reads the project, and be empty otherwise. The gateway may not call the door. All of
+ * it is rolled back, so the record history phase still starts from an empty lit_history.
+ */
+async function projectHistoryStep(
+  c: pg.Client,
+  w: World,
+  oracle: (u: string) => Expected,
+  rng: Rng,
+): Promise<string> {
+  const users = w.users.map((u) => u.id);
+  if (!users.length || !w.projects.length) return 'project history: no data';
+  const landed = new Map<string, string[]>(); // project -> actors of landed writes, oldest first
+  let refusedN = 0;
+  let rows = 0;
+  await savepoint(c, async () => {
+    for (let i = 0; i < 12; i++) {
+      const actor = pick(rng, users);
+      const ea = oracle(actor);
+      const writable = [...ea.projWritable];
+      const pid = i % 2 === 0 && writable.length ? pick(rng, writable) : pick(rng, w.projects).id;
+      await c.query('reset role');
+      await setActor(c, 'lit_app', actor);
+      const r = await tryRunKeep(c, `update lit_project set description = $2 where id = $1`, [
+        pid,
+        `oracle ${i}`,
+      ]);
+      const ok = r.ok && r.rows === 1;
+      expect(
+        `project history: edit lands iff writable [actor ${actor}, project ${pid}]`,
+        ok === ea.projWritable.has(pid),
+        `landed ${ok}`,
+      );
+      if (ok) landed.set(pid, [...(landed.get(pid) ?? []), actor]);
+      else refusedN++;
+    }
+    const touched = [...new Set([...landed.keys(), pick(rng, w.projects).id])];
+    for (const u of [...users, '']) {
+      const e = oracle(u);
+      for (const pid of touched) {
+        await c.query('reset role');
+        await setActor(c, 'lit_app', u);
+        const got = (
+          await c.query(`select "actorId", changed from lit_project_history($1)`, [pid])
+        ).rows.map((x) => `${x.actorId}|${(x.changed ?? []).join(',')}`);
+        const want = e.projVisible.has(pid)
+          ? [...(landed.get(pid) ?? [])].reverse().map((a) => `${a}|description`)
+          : [];
+        rows += got.length;
+        expect(
+          `project history: door rows [user ${u || '(anonymous)'}, project ${pid}]`,
+          got.join(';') === want.join(';'),
+          `got ${got.join(';')} want ${want.join(';')}`,
+        );
+      }
+    }
+    await c.query('reset role');
+    await setActor(c, 'lit_gateway', users[0]);
+    const gw = await tryRun(c, `select * from lit_project_history($1)`, [touched[0]]);
+    expect('project history: the gateway cannot call the door', !gw.ok, `code ${gw.code}`);
+  });
+  await c.query('reset role');
+  return `project history ${[...landed.values()].flat().length} landed, ${refusedN} refused, ${rows} rows read`;
+}
+
+/** Like tryRun, but keeps the change when the statement succeeds. */
+async function tryRunKeep(c: pg.Client, sql: string, params: unknown[] = []) {
+  await c.query('savepoint k');
+  try {
+    const res = await c.query(sql, params);
+    await c.query('release savepoint k');
+    return { ok: true, rows: res.rowCount ?? 0 };
+  } catch (e) {
+    await c.query('rollback to savepoint k');
+    await c.query('release savepoint k');
+    return { ok: false, rows: 0, code: (e as { code?: string }).code };
+  }
+}
+
 // ---------- negative checks ----------
 async function negativeChecks(c: pg.Client, w: World, oracle: (u: string) => Expected, rng: Rng) {
   const exps = w.users.map((u) => oracle(u.id));
@@ -2259,6 +2344,12 @@ const MUTATIONS: Record<string, Mutation> = {
   'columns-allow-list': { fn: door, from: `WHERE e.key = ANY(cols.allowed)`, to: 'WHERE true' },
   'can-read': { fn: door, from: `AND (ok.adm OR ok.can_read)`, to: '' },
   'before-id': { fn: door, from: `AND (before_id IS NULL OR h.id < before_id)`, to: '' },
+  // the project door (LIT-20)
+  'project-can-read': {
+    fn: 'lit_project_history(text,bigint,int)',
+    from: `AND (ok.adm OR ok.can_read)`,
+    to: '',
+  },
   // the capture trigger
   'noop-skip': { fn: capture, from: `IF ch IS NULL THEN RETURN NULL; END IF;`, to: '' },
   'd2-skip': { fn: capture, from: `IF actor IS NULL THEN RETURN NULL; END IF;`, to: '' },
@@ -2467,11 +2558,12 @@ async function runMode(
         await probeUser(c, w, oracle(u), rng, counters);
       await negativeChecks(c, w, oracle, rng);
       const soft = await softDeleteStep(c, w, oracle, rng);
+      const projHist = await projectHistoryStep(c, w, oracle, rng);
       const tHist = Date.now();
       const hist = await historyPhase(c, w, seed);
       const histMs = Date.now() - tHist;
       log(
-        `[${mode}] seed ${seed}: ${w.users.length} users (${w.users.filter((x) => x.isAdmin).length} admin, ${w.users.filter((x) => x.status !== 'ACTIVE').length} inactive), ${w.grants.length} grants, ${w.groupIds.length} groups, mismatches ${failures - failBefore}; ${soft}; history: ${hist} (${(histMs / 1000).toFixed(1)}s)`,
+        `[${mode}] seed ${seed}: ${w.users.length} users (${w.users.filter((x) => x.isAdmin).length} admin, ${w.users.filter((x) => x.status !== 'ACTIVE').length} inactive), ${w.grants.length} grants, ${w.groupIds.length} groups, mismatches ${failures - failBefore}; ${soft}; ${projHist}; history: ${hist} (${(histMs / 1000).toFixed(1)}s)`,
       );
     } finally {
       await c.query('rollback');

@@ -4,7 +4,7 @@ export type HistoryEntry = {
   id: string;
   /** ISO timestamp. */
   at: string;
-  /** A change to the record itself, or to its link with a project. */
+  /** A change to the record (or, in a project's history, the project) itself, or to its link with a project. */
   kind: 'record' | 'link';
   action: 'INSERT' | 'UPDATE' | 'DELETE' | 'REDACT';
   /** Who did it; null when the user is gone or was never recorded. */

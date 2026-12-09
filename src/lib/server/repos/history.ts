@@ -38,10 +38,36 @@ export async function listRecordHistory(
   recordId: string,
   opts: { beforeId?: string | null; limit?: number } = {},
 ): Promise<HistoryPage> {
-  const limit = Math.min(Math.max(opts.limit ?? HISTORY_PAGE_SIZE, 1), MAX_PAGE);
-  const before = opts.beforeId && /^\d+$/.test(opts.beforeId) ? opts.beforeId : null;
+  const { limit, before } = pageArgs(opts);
   const fetched = await prisma.$queryRaw<DoorRow[]>`
     SELECT * FROM lit_record_history(${recordId}, ${before}::bigint, ${limit + 1}::int)`;
+  return shapePage(fetched, limit);
+}
+
+/**
+ * One page of a project's history, newest first, through the door `lit_project_history`:
+ * readable while the user can read the project now (an admin also after a purge), only the
+ * columns the app role may read. Shaped like a record's history (entries of kind 'record',
+ * creator and assignee resolved to names), so `RecordHistory.svelte` can draw it.
+ */
+export async function listProjectHistory(
+  projectId: string,
+  opts: { beforeId?: string | null; limit?: number } = {},
+): Promise<HistoryPage> {
+  const { limit, before } = pageArgs(opts);
+  const fetched = await prisma.$queryRaw<DoorRow[]>`
+    SELECT * FROM lit_project_history(${projectId}, ${before}::bigint, ${limit + 1}::int)`;
+  return shapePage(fetched, limit);
+}
+
+function pageArgs(opts: { beforeId?: string | null; limit?: number }) {
+  const limit = Math.min(Math.max(opts.limit ?? HISTORY_PAGE_SIZE, 1), MAX_PAGE);
+  const before = opts.beforeId && /^\d+$/.test(opts.beforeId) ? opts.beforeId : null;
+  return { limit, before };
+}
+
+/** Door rows (one more than `limit` when an older page exists) to a page of entries. */
+async function shapePage(fetched: DoorRow[], limit: number): Promise<HistoryPage> {
   const more = fetched.length > limit;
   const rows = fetched.slice(0, limit);
 
