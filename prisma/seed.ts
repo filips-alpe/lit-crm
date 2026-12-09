@@ -28,6 +28,9 @@ async function main() {
   await prisma.project.deleteMany({});
   await prisma.type.deleteMany({});
   await prisma.user.deleteMany({});
+  // The wipe took the built-in system types (LIT-21 `saved-filter`) too; put them back the way
+  // their migration does (owner-only, idempotent).
+  await prisma.$executeRaw`SELECT lit_seed_system_types()`;
 
   const alice = await prisma.user.create({
     data: {

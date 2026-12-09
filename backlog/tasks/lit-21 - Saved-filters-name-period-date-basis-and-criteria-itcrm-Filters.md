@@ -1,9 +1,10 @@
 ---
 id: LIT-21
 title: 'Saved filters: name, period, date basis and criteria (itcrm Filters)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
+updated_date: '2026-12-09 17:50'
 labels:
   - itcrm
   - list
@@ -29,9 +30,9 @@ Implement them as records of a built-in `saved-filter` type, not a new table: th
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A built-in `saved-filter` type (name, query) seeded by migration or on first use; no new table; privacy and group sharing use the existing creator/grant rules, verified by a server test under runAs
-- [ ] #2 Save the current /data filters under a name; a picker on /data applies one (the URL stays the source of truth); rename, delete and restore work
-- [ ] #3 A /filters screen or panel lists saved filters with a readable summary of their criteria, with relation ids resolved to labels the user may read
-- [ ] #4 A saved filter whose project, user or type no longer exists or is unreadable degrades to an 'unknown' label instead of erroring
-- [ ] #5 Server tests including RLS; e2e: save, apply, edit, delete/restore, a second user cannot see a private filter
+- [x] #1 A built-in `saved-filter` type (name, query) seeded by migration or on first use; no new table; privacy and group sharing use the existing creator/grant rules, verified by a server test under runAs
+- [x] #2 Save the current /data filters under a name; a picker on /data applies one (the URL stays the source of truth); rename, delete and restore work
+- [x] #3 A /filters screen or panel lists saved filters with a readable summary of their criteria, with relation ids resolved to labels the user may read
+- [x] #4 A saved filter whose project, user or type no longer exists or is unreadable degrades to an 'unknown' label instead of erroring
+- [x] #5 Server tests including RLS; e2e: save, apply, edit, delete/restore, a second user cannot see a private filter
 <!-- AC:END -->
