@@ -3,7 +3,7 @@ id: LIT-28
 title: >-
   Schedulable types: reminder date range, assignee rule, overdue state and
   reminders strip
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
 updated_date: '2026-11-20 15:54'
@@ -37,12 +37,12 @@ lit-crm already has the columns (`start`, `end`, `allDay`, `assigneeId`) but the
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Layout validation for schedulable types: if `start` is set an assignee is required; `end` must not precede `start`; a date with 00:00 time or an all-day toggle sets `allDay`; clearing `start` clears `end`/`allDay`; field-level errors, in en and lv
-- [ ] #2 Record rows, cards and detail show an upcoming or overdue state for schedulable records (colour plus text, accessible), based on `start` relative to now in the viewer's time zone
-- [ ] #3 A reminders strip or panel on /data (and on the fallback dashboard) lists per assignee the earliest pending reminder, overdue first, with 'All'; selecting one filters the list by assignee and scheduled
-- [ ] #4 The strip counts only records the viewer may read (RLS) and only ACTIVE ones
-- [ ] #5 Time zone handling is explicit: reminders are stored UTC and shown in the user's zone (itcrm assumed Europe/Riga)
-- [ ] #6 Unit tests for the rules, server tests for the strip query under RLS, e2e for create, overdue, filter by assignee
+- [x] #1 Layout validation for schedulable types: if `start` is set an assignee is required; `end` must not precede `start`; a date with 00:00 time or an all-day toggle sets `allDay`; clearing `start` clears `end`/`allDay`; field-level errors, in en and lv
+- [x] #2 Record rows, cards and detail show an upcoming or overdue state for schedulable records (colour plus text, accessible), based on `start` relative to now in the viewer's time zone
+- [x] #3 A reminders strip or panel on /data (and on the fallback dashboard) lists per assignee the earliest pending reminder, overdue first, with 'All'; selecting one filters the list by assignee and scheduled
+- [x] #4 The strip counts only records the viewer may read (RLS) and only ACTIVE ones
+- [x] #5 Time zone handling is explicit: reminders are stored UTC and shown in the user's zone (itcrm assumed Europe/Riga)
+- [x] #6 Unit tests for the rules, server tests for the strip query under RLS, e2e for create, overdue, filter by assignee
 <!-- AC:END -->
 
 ## Implementation Notes
