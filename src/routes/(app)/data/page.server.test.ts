@@ -71,6 +71,39 @@ describe('/data load', () => {
     expect(asc.rows.map((r) => r.note)).toEqual(['older', 'newer']);
   });
 
+  it('?by=date orders by record date, ?size= sets the page size, ?view=table is kept', async () => {
+    const type = await addType({ code: 'D3' });
+    const early = await createRecord({ typeId: type.id, note: 'early' });
+    const late = await createRecord({ typeId: type.id, note: 'late' });
+    // Added in the opposite order to their record dates.
+    await prisma.record.update({
+      where: { id: early.id },
+      data: { date: new Date('1700-01-01T00:00:00Z'), createdAt: new Date('2030-01-02') },
+    });
+    await prisma.record.update({
+      where: { id: late.id },
+      data: { date: new Date('1800-01-01T00:00:00Z'), createdAt: new Date('2030-01-01') },
+    });
+    type Loaded = {
+      sortBy: string;
+      view: string;
+      pageSize: number;
+      query: { pageSize: number };
+      rows: { note: string }[];
+    };
+    const byDate = (await load(event('/data?by=date&size=50&view=table'))) as Loaded;
+    expect(byDate.sortBy).toBe('date');
+    expect(byDate.view).toBe('table');
+    expect(byDate.pageSize).toBe(50);
+    expect(byDate.query.pageSize).toBe(50);
+    expect(byDate.rows.map((r) => r.note)).toEqual(['late', 'early']);
+
+    const byAdded = (await load(event('/data?size=7'))) as Loaded;
+    expect(byAdded.sortBy).toBe('createdAt');
+    expect(byAdded.pageSize).toBe(25);
+    expect(byAdded.rows.map((r) => r.note)).toEqual(['early', 'late']);
+  });
+
   it('?deleted=1 includes INACTIVE rows', async () => {
     const type = await addType({ code: 'D3' });
     await createRecord({ typeId: type.id, note: 'live' });

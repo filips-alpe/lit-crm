@@ -42,7 +42,25 @@ export interface RecordListFilters {
  *  the list never drift apart. */
 export interface RecordListQuery extends RecordListFilters {
   page: number;
+  /** Direction: `new` (descending, the default) or `old` (ascending). */
   sort: 'old' | 'new';
+  /** The date the list is ordered by: the record's own `date` or when it was added. */
+  sortBy: SortBy;
+  pageSize: PageSize;
+}
+
+/** What the list can be ordered by (LIT-22); `createdAt` is the default. */
+export const SORT_BYS = ['createdAt', 'date'] as const;
+export type SortBy = (typeof SORT_BYS)[number];
+
+/** The page sizes the list offers (LIT-22); the first is the default. */
+export const PAGE_SIZES = [25, 50, 100, 250] as const;
+export type PageSize = (typeof PAGE_SIZES)[number];
+export const DEFAULT_PAGE_SIZE: PageSize = PAGE_SIZES[0];
+
+function parsePageSize(raw: string | null): PageSize {
+  const n = Number(raw);
+  return (PAGE_SIZES as readonly number[]).includes(n) ? (n as PageSize) : DEFAULT_PAGE_SIZE;
 }
 
 /** Highest page number honoured; anything beyond falls back to page 1. */
@@ -111,6 +129,8 @@ export function parseRecordListQuery(url: URL): RecordListQuery {
     page: parsePage(p.get('page')),
     includeDeleted: p.get('deleted') === '1',
     sort: p.get('sort') === 'old' ? 'old' : 'new',
+    sortBy: p.get('by') === 'date' ? 'date' : 'createdAt',
+    pageSize: parsePageSize(p.get('size')),
     typeIds: parseIds(p.getAll('type')),
     correspondent: parseText(p.get('correspondent'), MAX_CORRESPONDENT_LENGTH),
     search: parseText(p.get('q'), MAX_SEARCH_LENGTH),
@@ -131,11 +151,13 @@ export function listRecordsOptions(
   query: RecordListQuery,
   typeIds: string[] = query.typeIds,
 ): ListQueryOptions {
-  const { page, sort, ...filters } = query;
+  const { page, sort, sortBy, pageSize, ...filters } = query;
   return {
     ...filters,
     typeIds,
     page,
+    pageSize,
+    sortBy,
     sortDir: sort === 'old' ? 'asc' : 'desc',
   };
 }
@@ -144,6 +166,7 @@ export function listRecordsOptions(
 export type ListQueryOptions = Partial<RecordListFilters> & {
   page?: number;
   pageSize?: number;
+  sortBy?: SortBy;
   sortDir?: 'asc' | 'desc';
 };
 
@@ -153,6 +176,8 @@ export function recordListParams(query: RecordListQuery): URLSearchParams {
   const params = new URLSearchParams({ page: String(query.page) });
   if (query.includeDeleted) params.set('deleted', '1');
   if (query.sort === 'old') params.set('sort', 'old');
+  if (query.sortBy !== 'createdAt') params.set('by', query.sortBy);
+  if (query.pageSize !== DEFAULT_PAGE_SIZE) params.set('size', String(query.pageSize));
   for (const id of query.typeIds) params.append('type', id);
   if (query.correspondent) params.set('correspondent', query.correspondent);
   if (query.search) params.set('q', query.search);

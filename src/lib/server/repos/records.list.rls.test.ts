@@ -309,3 +309,73 @@ describe('getRecordNeighbors', () => {
     expect(await nb(w.alice.id, ro.id, {})).toEqual({ prevId: null, nextId: null });
   });
 });
+
+describe('sort by record date and page size (LIT-22)', () => {
+  // Record dates with a tie (E, I) and two undated (G, H); creation order E F G H I.
+  let e: { id: string };
+  let f: { id: string };
+  let g: { id: string };
+  let h: { id: string };
+  let i: { id: string };
+  beforeEach(async () => {
+    const at = (n: number) => new Date(Date.UTC(2031, 0, n));
+    const mk = (title: string, n: number, date: Date | null) =>
+      prismaOwner.record.create({
+        data: { typeId: w.type.id, creatorId: w.alice.id, title, createdAt: at(n), date },
+      });
+    e = await mk('sd E', 1, new Date(Date.UTC(1778, 2, 1)));
+    f = await mk('sd F', 2, new Date(Date.UTC(1778, 0, 1)));
+    g = await mk('sd G', 3, null);
+    h = await mk('sd H', 4, null);
+    i = await mk('sd I', 5, new Date(Date.UTC(1778, 2, 1)));
+    // Owned by bob, dated between F and E: alice never sees it in the order.
+    await prismaOwner.record.create({
+      data: {
+        typeId: w.type.id,
+        creatorId: w.alice.id,
+        ownerId: w.bob.id,
+        title: 'sd hidden',
+        date: new Date(Date.UTC(1778, 1, 1)),
+      },
+    });
+  });
+
+  // Every record's prev/next must be its list neighbours.
+  async function expectNeighboursFollow(order: string[], options: ListRecordsOptions) {
+    for (const [k, id] of order.entries()) {
+      expect(await runAs(w.alice.id, () => getRecordNeighbors(id, options))).toEqual({
+        prevId: order[k - 1] ?? null,
+        nextId: order[k + 1] ?? null,
+      });
+    }
+  }
+
+  it('desc by date: newest date first, ties by creation, undated last; neighbours follow', async () => {
+    const options: ListRecordsOptions = { search: 'sd', sortBy: 'date', sortDir: 'desc' };
+    const order = [i.id, e.id, f.id, h.id, g.id];
+    expect(await ids(w.alice.id, options)).toEqual(order);
+    await expectNeighboursFollow(order, options);
+  });
+
+  it('asc by date: oldest date first, undated still last; neighbours follow', async () => {
+    const options: ListRecordsOptions = { search: 'sd', sortBy: 'date', sortDir: 'asc' };
+    const order = [f.id, e.id, i.id, g.id, h.id];
+    expect(await ids(w.alice.id, options)).toEqual(order);
+    await expectNeighboursFollow(order, options);
+  });
+
+  it('createdAt stays the default order', async () => {
+    expect(await ids(w.alice.id, { search: 'sd' })).toEqual([i.id, h.id, g.id, f.id, e.id]);
+  });
+
+  it('pages by the requested size in the chosen order', async () => {
+    const page = (n: number) =>
+      runAs(w.alice.id, () =>
+        listRecords({ search: 'sd', sortBy: 'date', sortDir: 'desc', pageSize: 2, page: n }),
+      );
+    const [p1, p3] = [await page(1), await page(3)];
+    expect(p1.rows.map((r) => r.id)).toEqual([i.id, e.id]);
+    expect(p1).toMatchObject({ pageSize: 2, total: 5 });
+    expect(p3.rows.map((r) => r.id)).toEqual([g.id]);
+  });
+});

@@ -10,10 +10,11 @@
   import TypeFilterTabs from './TypeFilterTabs.svelte';
   import RecordListFilters from './RecordListFilters.svelte';
   import RecordListTotals from './RecordListTotals.svelte';
+  import RecordListTable from './RecordListTable.svelte';
   import Modal from './Modal.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
-  import { recordListParams } from '$lib/records/listQuery';
+  import { PAGE_SIZES, recordListParams } from '$lib/records/listQuery';
 
   let { data }: { data: PageData } = $props();
 
@@ -253,6 +254,16 @@
     <div class="flex flex-wrap items-center gap-3">
       <!-- href is the current route with a modified query string, which resolve() can't express -->
       <!-- eslint-disable svelte/no-navigation-without-resolve -->
+      <span class="inline-flex items-center gap-1">
+        {m.proud_witty_parrot_conquer()}
+        <a
+          href={buildHref({ by: data.sortBy === 'date' ? null : 'date', page: 1 })}
+          class="underline"
+          data-testid="sort-by"
+        >
+          {data.sortBy === 'date' ? m.minor_red_clownfish_zoom() : m.curly_caring_earthworm_fear()}
+        </a>
+      </span>
       <a
         href={buildHref({ sort: data.sort === 'old' ? null : 'old', page: 1 })}
         class="underline"
@@ -260,6 +271,21 @@
       >
         {data.sort === 'old' ? m.raw_helpful_pelican_agree() : m.flaky_clear_hedgehog_snip()}
       </a>
+      <span class="inline-flex items-center gap-1" data-testid="page-size">
+        {m.bright_cool_chicken_sway()}
+        {#each PAGE_SIZES as size (size)}
+          <a
+            href={buildHref({ size: size === PAGE_SIZES[0] ? null : size, page: 1 })}
+            class={[
+              'rounded px-1',
+              data.query.pageSize === size ? 'bg-stone-200 text-stone-800' : 'underline',
+            ]}
+            aria-current={data.query.pageSize === size ? 'page' : undefined}
+          >
+            {size}
+          </a>
+        {/each}
+      </span>
       <a href={buildHref({ deleted: data.includeDeleted ? null : 1, page: 1 })} class="underline">
         {data.includeDeleted ? m.tangy_equal_ibex_scoop() : m.strong_nice_hare_enchant()}
       </a>
@@ -282,12 +308,29 @@
         >
           {m.candid_lower_oryx_arise()}
         </a>
+        <a
+          href={buildHref({ view: 'table', page: 1 })}
+          class="border-l border-stone-300 px-2 py-0.5 {data.view === 'table'
+            ? 'bg-stone-200 text-stone-800'
+            : 'bg-white hover:bg-stone-50'}"
+          aria-current={data.view === 'table' ? 'page' : undefined}
+        >
+          {m.patient_brief_shrimp_yell()}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </span>
     </div>
   </div>
 
-  {#if data.view === 'grid'}
+  {#if data.view === 'table'}
+    <RecordListTable
+      {rows}
+      sortBy={data.sortBy}
+      hrefFor={(id) => resolve('/(app)/data/[id]', { id }) + page.url.search}
+      onopen={openLink}
+      {openLabel}
+    />
+  {:else if data.view === 'grid'}
     <div
       class="grid grid-flow-row-dense auto-rows-[7rem] grid-cols-1 gap-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10"
     >

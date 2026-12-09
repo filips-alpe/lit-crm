@@ -1,7 +1,7 @@
 import { ownerFallback, prisma } from '$lib/prisma';
 import { Prisma } from '../../../../generated/prisma/client';
 import { layoutSchema } from '$lib/schemas/types';
-import type { ListQueryOptions } from '$lib/records/listQuery';
+import type { ListQueryOptions, SortBy } from '$lib/records/listQuery';
 import {
   hasAmountFilter,
   recordListWhere,
@@ -175,16 +175,49 @@ async function buildRecordWhere(options: ListRecordsOptions): Promise<Record<str
   });
 }
 
+type SortDir = 'asc' | 'desc';
+
+/** The list order (LIT-22): by `createdAt`, or by the record's own `date` with undated
+ *  records last; ties fall back to `createdAt` then `id`, so the order is total and
+ *  {@link getRecordNeighbors} lines up with the list. `nulls` is only for reversing it. */
+function recordOrderBy(
+  sortBy: SortBy,
+  dir: SortDir,
+  nulls: 'first' | 'last' = 'last',
+): Prisma.RecordOrderByWithRelationInput[] {
+  const tail: Prisma.RecordOrderByWithRelationInput[] = [{ createdAt: dir }, { id: dir }];
+  return sortBy === 'date' ? [{ date: { sort: dir, nulls } }, ...tail] : tail;
+}
+
+/** Keyset condition: the records strictly after `cur` in {@link recordOrderBy}'s order
+ *  (`forward`), or strictly before it. Undated records sit after every dated one. */
+function keysetBeyond(
+  cur: { id: string; createdAt: Date; date: Date | null },
+  sortBy: SortBy,
+  dir: SortDir,
+  forward: boolean,
+): Record<string, unknown> {
+  const op = (dir === 'desc') === forward ? 'lt' : 'gt';
+  const tail = {
+    OR: [
+      { createdAt: { [op]: cur.createdAt } },
+      { createdAt: cur.createdAt, id: { [op]: cur.id } },
+    ],
+  };
+  if (sortBy !== 'date') return tail;
+  const sameDate = { AND: [{ date: cur.date }, tail] };
+  if (cur.date === null) return forward ? sameDate : { OR: [{ date: { not: null } }, sameDate] };
+  return {
+    OR: [{ date: { [op]: cur.date } }, ...(forward ? [{ date: null }] : []), sameDate],
+  };
+}
+
 export async function listRecords(options: ListRecordsOptions = {}) {
   const page = options.page && options.page > 0 ? options.page : 1;
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
-  const sortDir = options.sortDir ?? 'desc';
 
   const where = await buildRecordWhere(options);
-
-  // Secondary id sort breaks createdAt ties deterministically — the same
-  // tiebreak getRecordNeighbors uses, so neighbors line up with the list.
-  const orderBy = [{ createdAt: sortDir }, { id: sortDir }];
+  const orderBy = recordOrderBy(options.sortBy ?? 'createdAt', options.sortDir ?? 'desc');
 
   const [rows, total] = await Promise.all([
     prisma.record.findMany({
@@ -254,28 +287,23 @@ export async function getRecordNeighbors(
 ): Promise<{ prevId: string | null; nextId: string | null }> {
   const current = await prisma.record.findUnique({
     where: { id },
-    select: { id: true, createdAt: true },
+    select: { id: true, createdAt: true, date: true },
   });
   if (!current) return { prevId: null, nextId: null };
   const where = await buildRecordWhere(options);
+  const sortBy = options.sortBy ?? 'createdAt';
   const dir = options.sortDir ?? 'desc';
   const back = dir === 'desc' ? 'asc' : 'desc';
-  // Keyset on (createdAt, id), the list's order and tiebreak.
-  const beyond = (op: 'lt' | 'gt') => ({
-    OR: [
-      { createdAt: { [op]: current.createdAt } },
-      { createdAt: current.createdAt, id: { [op]: current.id } },
-    ],
-  });
   const [next, prev] = await Promise.all([
     prisma.record.findFirst({
-      where: { AND: [where, beyond(dir === 'desc' ? 'lt' : 'gt')] },
-      orderBy: [{ createdAt: dir }, { id: dir }],
+      where: { AND: [where, keysetBeyond(current, sortBy, dir, true)] },
+      orderBy: recordOrderBy(sortBy, dir),
       select: { id: true },
     }),
+    // The list's order reversed exactly, so undated rows come first going back.
     prisma.record.findFirst({
-      where: { AND: [where, beyond(dir === 'desc' ? 'gt' : 'lt')] },
-      orderBy: [{ createdAt: back }, { id: back }],
+      where: { AND: [where, keysetBeyond(current, sortBy, dir, false)] },
+      orderBy: recordOrderBy(sortBy, back, 'first'),
       select: { id: true },
     }),
   ]);

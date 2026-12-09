@@ -1,9 +1,10 @@
 ---
 id: LIT-22
 title: 'Record list: totals row, sort by record date vs created, page size, table view'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
+updated_date: '2026-12-09 17:24'
 labels:
   - itcrm
   - list
@@ -29,9 +30,9 @@ Add the aggregate row and the missing sorting and density controls. Totals must 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The list shows the count and the totals of sum, hours and total for the full filtered set, computed in SQL from the same WHERE as the list; records with masked amounts are excluded and the total is marked partial
-- [ ] #2 Sort by record `date` or `createdAt`, asc/desc, in the URL; prev/next neighbours follow the same order
-- [ ] #3 Selectable page size (25/50/100/250), kept in the URL or per-user settings
-- [ ] #4 A compact table view whose columns come from the type layout (a mixed-type list shows the common columns)
-- [ ] #5 Tests: server (totals equal an independent SUM, masked case), unit (query parsing), e2e (totals change when a filter changes)
+- [x] #1 The list shows the count and the totals of sum, hours and total for the full filtered set, computed in SQL from the same WHERE as the list; records with masked amounts are excluded and the total is marked partial
+- [x] #2 Sort by record `date` or `createdAt`, asc/desc, in the URL; prev/next neighbours follow the same order
+- [x] #3 Selectable page size (25/50/100/250), kept in the URL or per-user settings
+- [x] #4 A compact table view whose columns come from the type layout (a mixed-type list shows the common columns)
+- [x] #5 Tests: server (totals equal an independent SUM, masked case), unit (query parsing), e2e (totals change when a filter changes)
 <!-- AC:END -->

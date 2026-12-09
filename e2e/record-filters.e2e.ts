@@ -305,3 +305,58 @@ test.describe('record list filters (LIT-19)', () => {
     await expect(page.getByText('No rows.')).toBeVisible();
   });
 });
+
+test.describe('record list totals, sort, page size and table view (LIT-22)', () => {
+  const totals = (page: Page) => page.getByTestId('record-list-totals');
+
+  test('totals cover the filtered set and change when a filter changes', async ({ page, db }) => {
+    const s = await seed(db);
+    await openData(page, `?q=${s.token}`);
+    await expect(totals(page)).toContainText('Rows: 3');
+    await expect(totals(page)).toContainText('€95.00');
+    await applyPanel(page, async () => {
+      await page.getByRole('spinbutton', { name: 'Sum from' }).fill('85');
+      await page.getByRole('spinbutton', { name: 'Sum to' }).fill('85');
+    });
+    await expect(totals(page)).toContainText('Rows: 1');
+    await expect(totals(page)).toContainText('€85.00');
+    await expect(totals(page)).not.toContainText('€95.00');
+  });
+
+  test('sort by record date or date added, page size and table view live in the URL', async ({
+    page,
+    db,
+  }) => {
+    const s = await seed(db);
+    await openData(page, `?q=${s.token}&view=table`);
+    const table = page.getByTestId('record-list-table');
+    await expect(table.getByRole('columnheader', { name: 'Creator' })).toBeVisible();
+    const order = () =>
+      table
+        .getByRole('link', { name: new RegExp(`${s.token}`) })
+        .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''));
+    const titles = (labels: string[]) => labels.map((l) => l.split(`${s.token} `)[1]);
+
+    // Default: date added, newest first (seed order r1, r2, r3).
+    expect(titles(await order())).toEqual(['gamma', 'beta', 'alpha']);
+
+    await page.getByTestId('sort-by').click();
+    await page.waitForURL(/by=date/);
+    await page.waitForLoadState('networkidle');
+    await expect(table.locator('thead th').nth(1)).toHaveText('Date');
+    // Record date, newest first: r2 (tomorrow), r1 (today), r3 (40 days ago).
+    expect(titles(await order())).toEqual(['beta', 'alpha', 'gamma']);
+
+    await page.getByRole('link', { name: 'newest first' }).click();
+    await page.waitForURL(/sort=old/);
+    await page.waitForLoadState('networkidle');
+    expect(titles(await order())).toEqual(['gamma', 'alpha', 'beta']);
+
+    await page.getByTestId('page-size').getByRole('link', { name: '50', exact: true }).click();
+    await page.waitForURL(/size=50/);
+    await expect(
+      page.getByTestId('page-size').getByRole('link', { name: '50', exact: true }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(new URL(page.url()).searchParams.get('by')).toBe('date');
+  });
+});

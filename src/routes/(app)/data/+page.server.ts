@@ -18,10 +18,11 @@ export const load: PageServerLoad = async (event) => {
   requireUser(event);
   const { url } = event;
   const query = parseRecordListQuery(url);
-  const { includeDeleted, sort, correspondent } = query;
+  const { includeDeleted, sort, sortBy, correspondent } = query;
   // The type tab: exactly one type filter names a tab (several come from the filter panel).
   const typeId = query.typeIds.length === 1 ? query.typeIds[0] : null;
-  const view = url.searchParams.get('view') === 'grid' ? 'grid' : 'list';
+  const rawView = url.searchParams.get('view');
+  const view = rawView === 'grid' || rawView === 'table' ? rawView : 'list';
 
   // Set by a save that handed a record to another owner (LIT-25): name them in a notice.
   const handedToId = url.searchParams.get(HANDED_TO_PARAM);
@@ -72,6 +73,7 @@ export const load: PageServerLoad = async (event) => {
     includeDeleted,
     view,
     sort,
+    sortBy,
     typeFilter,
     typeOptions,
     correspondentFilter: correspondent,

@@ -13,6 +13,8 @@ const DEFAULTS: RecordListQuery = {
   page: 1,
   includeDeleted: false,
   sort: 'new',
+  sortBy: 'createdAt',
+  pageSize: 25,
   typeIds: [],
   correspondent: null,
   search: null,
@@ -86,6 +88,8 @@ describe('recordListParams / listRecordsOptions', () => {
       page: 4,
       includeDeleted: true,
       sort: 'old',
+      sortBy: 'date',
+      pageSize: 100,
       typeIds: ['abc', 'def'],
       correspondent: 'Hume',
       search: 'paris  1778',
@@ -117,6 +121,36 @@ describe('recordListParams / listRecordsOptions', () => {
     expect(listRecordsOptions(query, []).typeIds).toEqual([]);
     expect(listRecordsOptions(query)).not.toHaveProperty('sort');
     expect(listRecordsOptions({ ...query, sort: 'new' }).sortDir).toBe('desc');
+  });
+
+  it('maps sort-by and page size onto listRecords options', () => {
+    const query = parseRecordListQuery(new URL('http://x/data?by=date&size=250'));
+    expect(listRecordsOptions(query)).toMatchObject({ sortBy: 'date', pageSize: 250 });
+    expect(listRecordsOptions(query)).not.toHaveProperty('sort');
+  });
+});
+
+describe('parseRecordListQuery: LIT-22 sort and page size', () => {
+  const parse = (qs: string) => parseRecordListQuery(new URL(`http://x/data?${qs}`));
+
+  it('reads sort-by date or created, falling back to created', () => {
+    expect(parse('by=date').sortBy).toBe('date');
+    expect(parse('by=createdAt').sortBy).toBe('createdAt');
+    expect(parse('by=title').sortBy).toBe('createdAt');
+  });
+
+  it('reads only the offered page sizes, falling back to 25', () => {
+    for (const size of [25, 50, 100, 250]) expect(parse(`size=${size}`).pageSize).toBe(size);
+    for (const bad of ['10', '1000', '50.5', 'abc', ''])
+      expect(parse(`size=${bad}`).pageSize).toBe(25);
+  });
+
+  it('omits the default sort-by and page size from the params', () => {
+    const params = recordListParams({ ...DEFAULTS, sortBy: 'createdAt', pageSize: 25 });
+    expect(params.has('by')).toBe(false);
+    expect(params.has('size')).toBe(false);
+    const set = recordListParams({ ...DEFAULTS, sortBy: 'date', pageSize: 50 });
+    expect([set.get('by'), set.get('size')]).toEqual(['date', '50']);
   });
 });
 
