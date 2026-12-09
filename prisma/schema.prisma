@@ -54,6 +54,10 @@ model Type {
   // (src/lib/renderers/registry.ts). Null = the default field rendering.
   rendererId String?
 
+  // LIT-21: a type the application owns (e.g. the built-in `saved-filter`, seeded by
+  // migration through lit_seed_system_types()). Its records stay out of the default /data list.
+  system Boolean @default(false)
+
   records Record[]
   grants  Grant[]
 

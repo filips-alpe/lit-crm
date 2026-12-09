@@ -19,7 +19,12 @@ const ctx = (over: Partial<RecordWhereContext> = {}): RecordWhereContext => ({
   ...over,
 });
 
-const and = (where: Record<string, unknown>) => (where.AND ?? []) as Record<string, unknown>[];
+const NOT_SYSTEM = { type: { system: false } };
+// The clauses besides the default "no system types" one, which every type-less filter carries.
+const and = (where: Record<string, unknown>) =>
+  ((where.AND ?? []) as Record<string, unknown>[]).filter(
+    (c) => JSON.stringify(c) !== JSON.stringify(NOT_SYSTEM),
+  );
 
 const layout = (fields: { kind: string; writeTo: string }[]): Layout =>
   ({ fields: fields.map((f, i) => ({ id: `f${i}`, label: f.writeTo, ...f })) }) as Layout;
@@ -64,8 +69,17 @@ describe('searchWords', () => {
 
 describe('recordListWhere', () => {
   it('defaults to active records only', () => {
-    expect(recordListWhere({}, ctx())).toEqual({ AND: [{ status: 'ACTIVE' }] });
-    expect(recordListWhere({ includeDeleted: true }, ctx())).toEqual({});
+    expect(recordListWhere({}, ctx())).toEqual({ AND: [{ status: 'ACTIVE' }, NOT_SYSTEM] });
+    expect(recordListWhere({ includeDeleted: true }, ctx())).toEqual({ AND: [NOT_SYSTEM] });
+  });
+
+  it('leaves out system types unless a type is chosen', () => {
+    expect(recordListWhere({ includeDeleted: true, typeIds: [] }, ctx())).toEqual({
+      AND: [NOT_SYSTEM],
+    });
+    expect(recordListWhere({ includeDeleted: true, typeIds: ['sf'] }, ctx())).toEqual({
+      AND: [{ typeId: { in: ['sf'] } }],
+    });
   });
 
   it('filters by type ids, id, projects, creator and assignee', () => {
@@ -139,7 +153,7 @@ describe('recordListWhere', () => {
         recordListWhere({ includeDeleted: true, period: 'today', dateBasis: 'createdAt' }, ctx()),
       ),
     ).toEqual([{ createdAt: range }]);
-    expect(recordListWhere({ includeDeleted: true, period: 'all' }, ctx())).toEqual({});
+    expect(and(recordListWhere({ includeDeleted: true, period: 'all' }, ctx()))).toEqual([]);
   });
 
   it('filters text columns by contains, ignoring unknown columns', () => {

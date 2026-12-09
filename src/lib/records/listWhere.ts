@@ -92,7 +92,10 @@ export function recordListWhere(
 ): Record<string, unknown> {
   const and: Record<string, unknown>[] = [];
   if (!filters.includeDeleted) and.push({ status: 'ACTIVE' });
+  // No type chosen: the default list leaves out system types (saved filters, LIT-21), which
+  // are not business records. Choosing such a type explicitly still lists its records.
   if (filters.typeIds?.length) and.push({ typeId: { in: filters.typeIds } });
+  else and.push({ type: { system: false } });
   if (filters.id) and.push({ id: filters.id });
   if (filters.projectIds?.length) {
     and.push({ projects: { some: { projectId: { in: filters.projectIds } } } });
