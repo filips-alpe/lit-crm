@@ -70,6 +70,17 @@ bun run ext uninstall <id>
 
 `uninstall` removes the routes folder too. Extensions run as code in the app, so only install ones you trust.
 
+### Concurrent edits
+
+Core refuses stale record writes instead of overwriting them. An extension route that edits records opts in with the same pieces the core form uses:
+
+- **Version token**: `recordVersion(record.updatedAt)` from `$lib/recordMerge` (the `updatedAt` as an ISO string, millisecond precision). Send it to the browser with the form and post it back.
+- **Write**: `updateRecord(id, input, { expectedVersion, base })` from `$lib/server/repos/records`. `base` is the record's field values as the editor loaded them (post it as JSON next to the version). The write is atomic (`updateMany` guarded on `updatedAt`), runs through the same access path, RLS and history entry as before, and retries once if it loses a race. Without `expectedVersion` it behaves as before (blind write), so existing callers keep working.
+- **Result**: changes to different fields merge automatically. If the same field was changed to a different value, `updateRecord` throws `RecordConflictError` (`$lib/recordMerge`) with `current` (the record as stored now, `null` and `deleted` when it is gone or no longer visible), `conflicts` (`{ field, base, current, incoming }` per clash) and `lastEditor` (`{ userId, at }` from history, or `null`). Nothing is written on conflict; show both values and let the user pick, keeping their typed input.
+- **Helpers** from `$lib/recordMerge`: `mergeRecordChanges(base, current, incoming)` is the pure three-way merge, and `applyConflictPicks(values, base, conflicts, picks)` turns per-field `mine`/`theirs` choices into form values and a rebased `base` to resubmit at the current version.
+
+The core record page (`/data/[id]`) answers a conflict with HTTP 409 and the `RecordConflict` screen; use it as the reference.
+
 The `franklin` extension (in lit-crm-seeds) provides the renderers for the demo types and a dashboard for each demo user.
 
 ## Testing
