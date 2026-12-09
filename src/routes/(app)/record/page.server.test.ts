@@ -312,3 +312,62 @@ describe('/record auth', () => {
     });
   });
 });
+
+describe('/record save: schedulable types (LIT-28)', () => {
+  const layout = {
+    fields: [
+      { id: 't', label: 'Title', kind: 'text' as const, writeTo: 'title' },
+      { id: 's', label: 'Start', kind: 'datetime' as const, writeTo: 'start' },
+      { id: 'e', label: 'End', kind: 'datetime' as const, writeTo: 'end' },
+      { id: 'a', label: 'Assignee', kind: 'user' as const, writeTo: 'assigneeId' },
+    ],
+  };
+
+  async function post(typeId: string, user: { id: string }, form: Record<string, string>) {
+    return (await actions.save!(postEvent(`/record?type=${typeId}`, user, form))) as {
+      status?: number;
+      data?: { form: { errors: Record<string, string[]> } };
+    };
+  }
+
+  it('refuses a start without an assignee and an end before the start, as field errors', async () => {
+    const user = await makeUser();
+    const type = await addType({ code: `SCHED-${Date.now()}`, layout });
+    const noAssignee = await post(type.id, user, { title: 'a', start: '2026-12-10T09:30' });
+    expect(noAssignee.status).toBe(400);
+    expect(noAssignee.data?.form.errors.assigneeId).toEqual([
+      'An assignee is required when a start is set',
+    ]);
+
+    const backwards = await post(type.id, user, {
+      title: 'b',
+      start: '2026-12-10T09:30',
+      end: '2026-12-10T08:00',
+      assigneeId: user.id,
+    });
+    expect(backwards.status).toBe(400);
+    expect(backwards.data?.form.errors.end).toEqual(['The end cannot be before the start']);
+  });
+
+  it('saves allDay for a 00:00 start and leaves non-schedulable types alone', async () => {
+    const user = await makeUser();
+    const type = await addType({ code: `SCHED2-${Date.now()}`, layout });
+    const ok = await post(type.id, user, {
+      title: 'c',
+      start: '2026-12-10T00:00:00Z',
+      assigneeId: user.id,
+    });
+    expect(ok.status).toBeUndefined();
+    const row = await prisma.record.findFirstOrThrow({ where: { typeId: type.id } });
+    expect(row.allDay).toBe(true);
+
+    const plain = await addType({
+      code: `PLAIN-${Date.now()}`,
+      layout: { fields: [{ id: 't', label: 'T', kind: 'text', writeTo: 'title' }] },
+    });
+    const saved = await post(plain.id, user, { title: 'p' });
+    expect(saved.status).toBeUndefined();
+    const prow = await prisma.record.findFirstOrThrow({ where: { typeId: plain.id } });
+    expect(prow.allDay).toBeNull();
+  });
+});

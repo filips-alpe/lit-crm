@@ -13,6 +13,7 @@ import { buildRecordFormOptions } from '$lib/server/recordFormOptions';
 import { applyInvalidDateError, applyRecordRelationErrors } from '$lib/server/forms/relationErrors';
 import { ForbiddenError } from '$lib/server/db/errors';
 import * as m from '$lib/paraglide/messages.js';
+import { applySchedule } from '$lib/server/forms/scheduleErrors';
 import { handedOffLocation } from '$lib/records/handOff';
 
 async function loadLayout(url: URL): Promise<{ id: string; layout: FormLayout } | null> {
@@ -65,6 +66,9 @@ export const actions: Actions = {
     const ownerId = str('ownerId');
     const recordId = str('recordId');
 
+    const schedule = applySchedule(form, selected.layout, input);
+    if (!schedule.ok) return fail(400, { form });
+
     // projectIds is universal (not a layout column), so read it off the form data.
     const projectIds = form.data.projectIds as string[];
 
@@ -84,6 +88,7 @@ export const actions: Actions = {
     try {
       saved = await createRecord({
         ...(input as UpdateRecordInput),
+        ...schedule.values,
         typeId: selected.id,
         creatorId,
         projectIds,

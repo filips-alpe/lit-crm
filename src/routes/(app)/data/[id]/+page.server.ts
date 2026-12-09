@@ -32,6 +32,7 @@ import { AMOUNT_COLUMNS, withoutMaskedAmounts } from '$lib/fields/amounts';
 import { ForbiddenError } from '$lib/server/db/errors';
 import { RecordConflictError, recordVersion, type RecordFields } from '$lib/recordMerge';
 import type { RecordConflictMessage } from '$lib/forms/conflict';
+import { applySchedule } from '$lib/server/forms/scheduleErrors';
 import * as m from '$lib/paraglide/messages.js';
 import { handedOffLocation } from '$lib/records/handOff';
 
@@ -146,6 +147,10 @@ export const actions: Actions = {
     const saveInput = toSaveInput(layout, form.data) as UpdateRecordInput;
     // Only an admin changes the creator (the database refuses it for everyone else).
     if (!user.isAdmin) delete saveInput.creatorId;
+
+    const schedule = applySchedule(form, layout, saveInput, record.assigneeId);
+    if (!schedule.ok) return fail(400, { form });
+    Object.assign(saveInput, schedule.values);
 
     const projectIds = (form.data.projectIds as string[] | undefined) ?? [];
     const relationErrors = await validateRecordRelations(

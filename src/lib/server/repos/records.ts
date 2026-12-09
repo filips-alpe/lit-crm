@@ -70,6 +70,8 @@ export interface UpdateRecordInput {
   date?: Date | string | null;
   start?: Date | string | null;
   end?: Date | string | null;
+  /** Set by the schedule rules (LIT-28), never by a layout field. */
+  allDay?: boolean | null;
   title?: string | null;
   description?: string | null;
   text?: string | null;
@@ -94,6 +96,7 @@ const DATE_COLUMNS: readonly string[] = FIELD_TYPES.date.columns;
  *  `writeTo`. */
 const WRITABLE_COLUMNS: readonly string[] = [
   ...new Set(Object.values(FIELD_TYPES).flatMap((t) => t.columns)),
+  'allDay',
 ].filter((c) => !RELATION_COLUMNS.has(c));
 
 /** Thrown when a date column is given a string that doesn't parse as a date. */
