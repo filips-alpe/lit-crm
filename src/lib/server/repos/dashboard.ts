@@ -30,7 +30,8 @@ const EVENT = Prisma.sql`COALESCE(r."date", r."start")`;
 const SORT_KEY = Prisma.sql`COALESCE(r."date", r."start", r."createdAt")`;
 const FROM_RECORDS = (userId: string, join: Prisma.Sql = Prisma.empty) => Prisma.sql`
   FROM "lit_record" r ${join}
-  WHERE r."status" = 'ACTIVE' AND (r."creatorId" = ${userId} OR r."assigneeId" = ${userId})`;
+  WHERE r."status" = 'ACTIVE' AND (r."creatorId" = ${userId} OR r."assigneeId" = ${userId})
+    AND NOT EXISTS (SELECT 1 FROM "lit_type" st WHERE st."id" = r."typeId" AND st."system")`;
 // "C" collation = byte order, matching the JS `<` comparison of ids.
 const NEWEST_FIRST = Prisma.sql`ORDER BY ${SORT_KEY} DESC, r."id" COLLATE "C" DESC`;
 const OLDEST_FIRST = Prisma.sql`ORDER BY ${SORT_KEY} ASC, r."id" COLLATE "C" ASC`;
@@ -70,6 +71,8 @@ export async function loadDashboardData(
   const owned = {
     status: 'ACTIVE' as const,
     OR: [{ creatorId: userId }, { assigneeId: userId }],
+    // Records of system types (saved filters, templates) are not business records.
+    type: { system: false },
   };
 
   const [
