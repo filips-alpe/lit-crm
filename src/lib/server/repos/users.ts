@@ -1,4 +1,5 @@
 import { prisma } from '$lib/prisma';
+import { asForbidden, ForbiddenError } from '$lib/server/db/errors';
 import type { UserOption } from '$lib/forms/recordOptions';
 
 const userOptionSelect = {
@@ -42,4 +43,33 @@ export async function resolveUserOptions(ids: string[]): Promise<UserOption[]> {
     orderBy: { name: 'asc' },
     select: userOptionSelect,
   });
+}
+
+export interface OwnProfileInput {
+  name?: string;
+  phone?: string | null;
+  color?: string;
+  avatarSeed?: string | null;
+}
+
+/** A user edits their own name, phone, colour and avatar. Username, status and isAdmin are
+ *  not accepted here; lit_guard_user refuses them for a non-admin anyway. Fields left
+ *  undefined are kept; a blank phone clears it. */
+export async function updateOwnProfile(userId: string, input: OwnProfileInput) {
+  const name = input.name?.trim();
+  try {
+    return await prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(name ? { name } : {}),
+        ...(input.phone !== undefined ? { phone: input.phone?.trim() || null } : {}),
+        ...(input.color !== undefined ? { color: input.color } : {}),
+        ...(input.avatarSeed !== undefined ? { avatarSeed: input.avatarSeed } : {}),
+      },
+      select: { id: true, name: true, phone: true, color: true, avatarSeed: true },
+    });
+  } catch (e) {
+    if (asForbidden(e)) throw new ForbiddenError();
+    throw e;
+  }
 }

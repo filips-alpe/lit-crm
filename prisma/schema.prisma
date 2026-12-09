@@ -18,6 +18,7 @@ model User {
   bio        String?
   color      String     @default("#000000")
   avatarSeed String?
+  phone      String?
 
   // Data, not code: row-level security lets an admin see and change everything,
   // hidden records included (see the grants_rls migration). Only an admin can set it.

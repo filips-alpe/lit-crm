@@ -24,6 +24,13 @@ export class DuplicateNameError extends Error {
     this.name = 'DuplicateNameError';
   }
 }
+/** Another user already has this username, compared case-insensitively. */
+export class DuplicateUsernameError extends Error {
+  constructor() {
+    super('username taken');
+    this.name = 'DuplicateUsernameError';
+  }
+}
 export class InvalidGrantError extends Error {
   constructor() {
     super('invalid grant');
@@ -57,8 +64,119 @@ async function write<T>(fn: () => Promise<T>): Promise<T> {
 export function listAdminUsers() {
   return prisma.user.findMany({
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { id: true, username: true, name: true, status: true, isAdmin: true },
+    select: {
+      id: true,
+      username: true,
+      name: true,
+      color: true,
+      phone: true,
+      status: true,
+      isAdmin: true,
+    },
   });
+}
+
+export interface UserInput {
+  username: string;
+  name: string;
+  color: string;
+  phone?: string | null;
+  isAdmin: boolean;
+  status?: UserStatus;
+}
+
+const userSelect = {
+  id: true,
+  username: true,
+  name: true,
+  color: true,
+  phone: true,
+  status: true,
+  isAdmin: true,
+} as const;
+
+const blankToNull = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
+
+/** Refuse a username another user (any status) already has, ignoring case. The exact-case
+ *  unique index stays the race-free backstop (P2002, mapped to the same error). */
+async function assertUsernameFree(username: string, exceptId?: string) {
+  const taken = await prisma.user.findFirst({
+    where: {
+      username: { equals: username, mode: 'insensitive' },
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
+    select: { id: true },
+  });
+  if (taken) throw new DuplicateUsernameError();
+}
+
+async function writeUser<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await write(fn);
+  } catch (e) {
+    if (e instanceof DuplicateNameError) throw new DuplicateUsernameError();
+    // the target exists (every active user reads lit_user), so a filtered-out update is a refusal
+    if (e instanceof NotFoundError) throw new ForbiddenError();
+    throw e;
+  }
+}
+
+/** Refuse a change that would leave no active admin. The early check gives the message;
+ *  the database trigger (lit_guard_last_admin) is the race-free enforcement. */
+async function assertKeepsAnAdmin(
+  target: { id: string; isAdmin: boolean; status: UserStatus },
+  next: { isAdmin: boolean; status: UserStatus },
+) {
+  const losesAdmin =
+    target.isAdmin && target.status === 'ACTIVE' && (!next.isAdmin || next.status !== 'ACTIVE');
+  if (!losesAdmin) return;
+  const others = await prisma.user.count({
+    where: { id: { not: target.id }, isAdmin: true, status: 'ACTIVE' },
+  });
+  if (others === 0) throw new LastAdminError();
+}
+
+/** Admin only (the insert policy refuses anyone else, as ForbiddenError). */
+export async function createUser(input: UserInput) {
+  const username = input.username.trim();
+  await assertUsernameFree(username);
+  return writeUser(() =>
+    prisma.user.create({
+      data: {
+        username,
+        name: input.name.trim(),
+        color: input.color,
+        phone: blankToNull(input.phone),
+        isAdmin: input.isAdmin,
+        status: input.status ?? 'ACTIVE',
+      },
+      select: userSelect,
+    }),
+  );
+}
+
+/** Admin only: every field of a user, status (disable/restore) and isAdmin included.
+ *  A non-admin is refused by the policy and lit_guard_user, as ForbiddenError. */
+export async function updateUser(id: string, input: UserInput & { status: UserStatus }) {
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target) throw new NotFoundError();
+  const username = input.username.trim();
+  await assertUsernameFree(username, id);
+  await assertKeepsAnAdmin(target, input);
+  return writeUser(() =>
+    prisma.user.update({
+      where: { id },
+      data: {
+        username,
+        name: input.name.trim(),
+        color: input.color,
+        phone: blankToNull(input.phone),
+        isAdmin: input.isAdmin,
+        status: input.status,
+      },
+      select: userSelect,
+    }),
+  );
 }
 
 /** Set a user's admin flag and status. Refuses to leave the system without an active admin:
@@ -69,14 +187,7 @@ export async function updateUserAccess(
 ) {
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target) throw new NotFoundError();
-  const losesAdmin =
-    target.isAdmin && target.status === 'ACTIVE' && (!input.isAdmin || input.status !== 'ACTIVE');
-  if (losesAdmin) {
-    const others = await prisma.user.count({
-      where: { id: { not: id }, isAdmin: true, status: 'ACTIVE' },
-    });
-    if (others === 0) throw new LastAdminError();
-  }
+  await assertKeepsAnAdmin(target, input);
   return write(() =>
     prisma.user.update({
       where: { id },
