@@ -1,4 +1,4 @@
-# BATON: close the concurrent-edit gaps, then LIT-23 soft delete
+# BATON: LIT-20 projects UI, then slim LIT-25 (footNote, owner, required project)
 
 Each run is a fresh session that does ONE step, then stops. The runner starts
 the next run. Never do two steps in one run.
@@ -13,38 +13,54 @@ the next run. Never do two steps in one run.
 
 If verification fails and you cannot fix it, do NOT commit; write what failed under "Next step" and stop (the runner halts).
 
+If a step needs an owner decision this file does not settle, do NOT guess: write the question under "Next step" and stop.
+
 Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existing, leave it).
+
+## Owner decisions (2026-12-09)
+
+- Order: LIT-20 first, then a slimmed LIT-25. LIT-25's JSONB / unlimited-fields design is dropped: types make do with the fixed record columns; a new kind of record is a new type, not new storage.
+- LIT-25 adds exactly two columns to `lit_record`: `footNote` (text, nullable) and `ownerId` (FK to `User`, nullable, Prisma relation name `"Owner"`).
+- A record with `ownerId` set is visible to its owner **strictly alone**: not admins, not creator, not assignee, not grantees, not the gateway. Its history and project links are equally hidden from everyone else.
+- The owner has full write: edit, deactivate, restore, purge.
+- Anyone who can write a record may set `ownerId` to any user (hand-off). After saving, the writer usually loses sight of it; that is expected, not an error.
+- Slim LIT-25 keeps the required-project layout option (ticket AC #4).
 
 ## Why, and the rules
 
-- The concurrent-edits baton (sessions 1 to 5, commits up to `b4f27e4`) left three gaps, recorded in its Session 5: (a) project links and mention resets are written in a second update after the guarded scalar write, so they are neither version-checked nor atomic with it; (b) no test with truly parallel writers; (c) the conflict screen was never seen in a real browser. The extension `../lit-crm-broki` depends on this guard, so the gaps close before new features.
-- Then LIT-23 (`backlog/tasks/lit-23 - Record-soft-delete-restore-and-purge-itcrm-three-state-delete.md`): its six acceptance criteria are the spec. It is unblocked, high priority in milestone m-2, and lists no owner decision.
-- Branches: steps 1 to 3 on `concurrent-edits`. Step 4 creates `soft-delete` from the `concurrent-edits` HEAD; steps 4 to 7 stay on it. Touch no other branch.
+- LIT-20 (`backlog/tasks/lit-20 - Projects-UI-...md`): its acceptance criteria are the spec, except AC #6's calendar part (belongs to LIT-30). Projects stay their own model, not records (owner decision 2026-11-20).
+- LIT-25 (`backlog/tasks/lit-25 - Extensible-record-fields-...md`) is rewritten in step 5 to the owner decisions above; the rewritten ACs are then the spec.
+- Branches: steps 1 to 4 on `projects-ui`, created in step 1 from the `soft-delete` HEAD (`soft-delete` is not merged yet). Steps 5 to 10 on `record-owner`, created in step 5 from the `projects-ui` HEAD. Touch no other branch.
 - Local only: no push, no deploy, no production or Neon database, never read or print env files.
 - No TypeScript `any`. Use bun. Svelte 5: run svelte-autofixer on every component you change. i18n keys: humanId, added to all `messages/*.json` (see AGENTS.md).
-- Keep row-level security and history behaviour as is unless a step says otherwise. Writes stay inside the scoped `prisma` client (`src/lib/prisma.ts`), which forbids interactive `$transaction(async tx => ...)`: atomicity comes from one Prisma operation (nested writes) or `$transaction([...])`.
-- Existing callers keep working: `expectedVersion` stays optional at the repo level.
+- Schema changes follow the README rules: `GRANT SELECT (col) ON lit_record TO lit_app, lit_gateway` for each new column, the history trigger and `lit_record_history` door, `scripts/rls-oracle.ts`, and the seeds extension (`../lit-crm-seeds`, Franklin/Jefferson) still loading.
+- Writes stay inside the scoped `prisma` client (`src/lib/prisma.ts`), which forbids interactive `$transaction(async tx => ...)`: atomicity comes from one Prisma operation (nested writes) or `$transaction([...])`. Keep the version guard (`expectedVersion`) and soft-delete behaviour from the previous baton.
+- Browser dialogs (`confirm()`) are never used; confirms are in the page.
 
 ## Design (decided)
 
-Gaps:
-- One guarded write: when `expectedVersion` is given, `updateRecord` issues a single `prisma.record.update({ where: { id, updatedAt: new Date(expectedVersion) }, data })` carrying scalars and the nested `projects` / `mentions` writes together (Prisma 7 accepts non-unique filters next to `id` in `update`'s `where`). A not-found error (P2025) means the version moved: re-read, report deleted vs changed, merge and retry once exactly as now. Remove the separate `updateMany` + follow-up update in `updateGuarded`.
-- Project links take part in the merge: `base` may carry `projectIds`; compare as sorted sets; both sides changing them differently is a conflict on field `projectIds`, rendered on the conflict screen like any other field. The core form already posts `_base`: add the loaded project ids to it.
-- Parallel test: N (at least 20) rounds of two `updateRecord` calls started together with `Promise.all` from the same version, as two different users. Each round: exactly one write lands first; the other either merges cleanly (different fields) or throws `RecordConflictError` (same field); the final row and history never drop a change silently.
-- Browser check: a Playwright e2e `e2e/record-conflict.e2e.ts` with two browser contexts editing the same record: same field gives the conflict screen, picking "mine" saves it; different fields save without a screen.
+LIT-20 projects:
+- Repo `src/lib/server/repos/projects.ts` gains list (filter code/description contains, sort code or newest, visible record count), create, update, deactivate, restore, purge. A duplicate code is a typed error the form shows on the code field. Creator comes from the session; only an admin may change it. A refused write (RLS) surfaces as 403, never 500.
+- Purge only from INACTIVE, and refused while any record is linked, including links the user cannot see (a hidden owned record still blocks). The error gives a count, nothing else. Write that decision into the ticket's notes.
+- History: a capture trigger on `lit_project` in a new migration, a door for reading project history under the same visibility as the project, the rls-oracle extended. The project page shows it with `RecordHistory.svelte` (generalise its props if needed; record pages must not change).
+- UI: `/projects` list consistent with `/types`, create/edit form, one-click deactivate/restore, purge behind an in-page confirm, entry in `src/lib/extensions/nav.ts`. Project colour colours its chip in the record list (`ProjectChips.svelte`).
 
-LIT-23:
-- Status lives on the existing `status` column (`RecordStatus.ACTIVE` / `INACTIVE`); no new columns, no new tables.
-- Repo: `deactivateRecord(id, { expectedVersion? })` and `restoreRecord(id, { expectedVersion? })` go through `updateRecord` (so WRITE is checked, the history row is an UPDATE whose `changed` contains `status`, and the version guard applies). `purgeRecord(id)` hard-deletes only an INACTIVE record (else a typed error) with today's cascade of project links and mentions. The current `deleteRecord` becomes `purgeRecord`; every caller is updated, none is left hard-deleting an ACTIVE record.
-- RLS: an INACTIVE record stays readable to whoever could read it; the gateway still sees ACTIVE only. If a policy needs changing, it is a new migration, and `scripts/rls-oracle.ts` gains a deactivate/restore step and passes.
-- UI: Delete on an ACTIVE record deactivates. Deactivated records are hidden from the default list and shown with a deleted style when "show deleted" is on. The detail page of a deactivated record says so and offers Restore and Purge (Purge behind a confirm in the page, not a browser `confirm()` dialog). History panel labels status changes "deleted" / "restored" in English and Latvian.
+LIT-25 slim:
+- `footNote` joins the text kind's columns in `src/lib/fields/registry.ts`; `ownerId` joins the user kind's columns. History captures both; the history panel resolves `ownerId` to a user like assignee (LIT-18 refs mechanism).
+- Owner RLS: a RESTRICTIVE policy on `lit_record` for every command and both `lit_app` and `lit_gateway`, `USING ("ownerId" IS NULL OR "ownerId" = lit_current_user_id())`, with no admin bypass; the owner is added to the permissive read/write paths (`lit_record_ids(...)` or equivalent) so an owner who is not creator/assignee/grantee still sees and writes it. The `lit_record_history` door and `lit_project_record` visibility apply the same rule. Any SECURITY DEFINER helper that returns record data or counts is checked so it cannot leak an owned record (project record counts must not include it for non-owners; purge blocking may count it).
+- Hand-off write path: inserting or updating a row the writer cannot read back fails under RLS if Prisma returns it. Step 6 first proves on the 5441 container which form works (for example: client-generated id, `$transaction([create or update without ownerId, updateMany setting ownerId])`, or a narrow SECURITY DEFINER function), then uses it only when the new `ownerId` is someone else. The route then redirects to the list with a "handed to <name>" notice.
+- Required project: a layout option `projects: 'optional' | 'required' | 'exactlyOne'` (default optional, so existing types are unchanged), enforced by the record form and the server action with a field-level error, editable in the type builder.
+- Not in scope: JSONB fields, more generic columns, LIT-19 search, the LIT-35 importer. Step 9 adds a note to LIT-35 that mapping IDPerson to `ownerId` would hide those records from everyone but that person, so the owner must confirm that mapping.
 
 ## Order
 
-1. Gap (a): single guarded `update` with nested writes; `projectIds` in base and merge (pure helper unit tests first, then repo). DB tests: a project-only change from a stale version is guarded; mixed field + project change lands atomically; existing records tests pass. Form posts project ids in `_base`; route test covers a `projectIds` conflict.
-2. Gap (b): the parallel-writers DB test from Design. If it exposes a real lost update, fix it in this step; if the fix is larger than one sitting, commit the failing test as `it.fails` with the finding written in the log, and make the fix the next step.
-3. Gap (c): `e2e/record-conflict.e2e.ts` from Design, run against the 5441 container. If the e2e setup cannot run locally, record exactly why under "Next step" and stop.
-4. LIT-23 repo + RLS: create branch `soft-delete`; `deactivateRecord`, `restoreRecord`, `purgeRecord` with DB tests (WRITE needed, INACTIVE readable to readers, hidden from the gateway, purge refuses ACTIVE, history row carries `status`); rls-oracle deactivate/restore step passes; existing hard-delete tests updated.
-5. LIT-23 routes + UI: record page and list row actions, deleted style, detail banner with Restore / Purge, history label; en/lv keys; client/component tests.
-6. LIT-23 e2e (deactivate, show deleted, restore, purge) against the 5441 container; tick the ticket's acceptance criteria that are verified, set it Done only if all six are, and note anything left in its Implementation Notes.
-7. Fresh-eyes review of both branches against "Design": fix or record gaps, run unit, client and full server projects plus the e2e specs touched, then set `Status: done` in the log.
+1. LIT-20 repo: create branch `projects-ui`; list/create/update/deactivate/restore/purge in `projects.ts` with DB tests (RLS: reader, creator, assignee, admin, outsider; duplicate code; creator change admin-only; purge refuses ACTIVE and linked; 403 mapping).
+2. LIT-20 history: `lit_project` capture trigger migration, history door, rls-oracle project step passes, DB tests for project history visibility.
+3. LIT-20 routes + UI: `/projects` list, form, deactivate/restore/purge, history panel, nav entry, colour chips in the record list; en/lv keys; component and route tests.
+4. LIT-20 e2e `e2e/projects.e2e.ts`: create, edit validation (duplicate code), deactivate/restore, purge, restricted user. Tick verified ACs on LIT-20; set Done only if all pass (AC #6 counts as met without the calendar part, noted in Implementation Notes).
+5. LIT-25 rewrite + schema: create branch `record-owner`; rewrite LIT-25 description and ACs to the owner decisions; record the decision in `backlog/decisions` (via the backlog CLI if it supports decisions, else a markdown file there); migration adding `footNote` and `ownerId` with grants and history capture; registry columns; Prisma relation `"Owner"`; existing tests and seeds pass.
+6. Owner RLS: restrictive policy, owner in read/write paths, history door, project-link visibility, definer-helper audit; prove and implement the hand-off write path; DB tests (owner reads and writes; admin, creator, assignee, grantee, gateway cannot; history and links hidden; hand-off from creator to another user succeeds and hides it); rls-oracle owner step passes.
+7. Owner + footNote UI: builder offers `ownerId` for user fields and `footNote` for text fields; list/card/detail show them; history labels; hand-off redirect with notice; en/lv; component and route tests.
+8. Required-project layout option: schema in `src/lib/schemas/types.ts`, builder control, form and server-action enforcement with a field error; `layoutImpact` unaffected for existing types; tests.
+9. LIT-25 e2e (hand-off between two users, owner-only visibility including admin, required project) against 5441; Franklin/Jefferson seeds load; README "How it works" updated for owner visibility; LIT-35 note from Design; tick verified ACs on LIT-25.
+10. Fresh-eyes review of both branches against "Design" and "Owner decisions": fix or record gaps, run unit, client and full server projects plus the e2e specs touched, then set `Status: done` in the log.
