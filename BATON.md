@@ -34,7 +34,7 @@ Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existi
 
 - LIT-20 (`backlog/tasks/lit-20 - Projects-UI-...md`): its acceptance criteria are the spec, except AC #6's calendar part (belongs to LIT-30). Projects stay their own model, not records (owner decision 2026-11-20).
 - LIT-25 (`backlog/tasks/lit-25 - Extensible-record-fields-...md`) is rewritten in step 5 to the owner decisions above; the rewritten ACs are then the spec.
-- Branches: steps 1 to 4 on `projects-ui`, created in step 1 from the `soft-delete` HEAD (`soft-delete` is not merged yet). Steps 5 to 10 on `record-owner`, created in step 5 from the `projects-ui` HEAD. Steps 11 to 20 on `list-query`, created in step 11 from the `record-owner` HEAD. Touch no other branch.
+- Branch: all steps commit on `main` (owner decision 2026-12-09: development moved to main; `projects-ui` was fast-forwarded into it and deleted). Create no branches and touch no other branch.
 - LIT-19, LIT-22, LIT-21 (`backlog/tasks/lit-19 ...`, `lit-22 ...`, `lit-21 ...`): their acceptance criteria are the spec.
 - Local only: no push, no deploy, no production or Neon database, never read or print env files.
 - No TypeScript `any`. Use bun. Svelte 5: run svelte-autofixer on every component you change. i18n keys: humanId, added to all `messages/*.json` (see AGENTS.md).
@@ -69,17 +69,17 @@ List query (LIT-19, LIT-22, LIT-21):
 
 ## Order
 
-1. LIT-20 repo: create branch `projects-ui`; list/create/update/deactivate/restore/purge in `projects.ts` with DB tests (RLS: reader, creator, assignee, admin, outsider; duplicate code; creator change admin-only; purge refuses ACTIVE and linked; 403 mapping).
+1. LIT-20 repo: list/create/update/deactivate/restore/purge in `projects.ts` with DB tests (RLS: reader, creator, assignee, admin, outsider; duplicate code; creator change admin-only; purge refuses ACTIVE and linked; 403 mapping).
 2. LIT-20 history: `lit_project` capture trigger migration, history door, rls-oracle project step passes, DB tests for project history visibility.
 3. LIT-20 routes + UI: `/projects` list, form, deactivate/restore/purge, history panel, nav entry, colour chips in the record list; en/lv keys; component and route tests.
 4. LIT-20 e2e `e2e/projects.e2e.ts`: create, edit validation (duplicate code), deactivate/restore, purge, restricted user. Tick verified ACs on LIT-20; set Done only if all pass (AC #6 counts as met without the calendar part, noted in Implementation Notes).
-5. LIT-25 rewrite + schema: create branch `record-owner`; rewrite LIT-25 description and ACs to the owner decisions; record the decision in `backlog/decisions` (via the backlog CLI if it supports decisions, else a markdown file there); migration adding `footNote` and `ownerId` with grants and history capture; registry columns; Prisma relation `"Owner"`; existing tests and seeds pass.
+5. LIT-25 rewrite + schema: rewrite LIT-25 description and ACs to the owner decisions; record the decision in `backlog/decisions` (via the backlog CLI if it supports decisions, else a markdown file there); migration adding `footNote` and `ownerId` with grants and history capture; registry columns; Prisma relation `"Owner"`; existing tests and seeds pass.
 6. Owner RLS: restrictive policy, owner in read/write paths, history door, project-link visibility, definer-helper audit; prove and implement the hand-off write path; DB tests (owner reads and writes; admin, creator, assignee, grantee, gateway cannot; history and links hidden; hand-off from creator to another user succeeds and hides it); rls-oracle owner step passes.
 7. Owner + footNote UI: builder offers `ownerId` for user fields and `footNote` for text fields; list/card/detail show them; history labels; hand-off redirect with notice; en/lv; component and route tests.
 8. Required-project layout option: schema in `src/lib/schemas/types.ts`, builder control, form and server-action enforcement with a field error; `layoutImpact` unaffected for existing types; tests.
 9. LIT-25 e2e (hand-off between two users, owner-only visibility including admin, required project) against 5441; Franklin/Jefferson seeds load; README "How it works" updated for owner visibility; LIT-35 note from Design; tick verified ACs on LIT-25.
-10. Fresh-eyes review of both branches against "Design" and "Owner decisions": fix or record gaps, run unit, client and full server projects plus the e2e specs touched. Do not set `Status: done`; next step is 11.
-11. LIT-19 query model: create branch `list-query`; extend `parseRecordListQuery` / `recordListParams` with search, period preset + date basis (`date` or `createdAt`) and field filters (id, type multi, project multi, creator, assignee, text-contains per text column, exact/range on sum, hours, total); the shared WHERE builder used by list, `/data/records` and neighbours; unit tests for parsing and round-tripping.
+10. Fresh-eyes review of the LIT-20 and LIT-25 work against "Design" and "Owner decisions": fix or record gaps, run unit, client and full server projects plus the e2e specs touched. Do not set `Status: done`; next step is 11.
+11. LIT-19 query model: extend `parseRecordListQuery` / `recordListParams` with search, period preset + date basis (`date` or `createdAt`) and field filters (id, type multi, project multi, creator, assignee, text-contains per text column, exact/range on sum, hours, total); the shared WHERE builder used by list, `/data/records` and neighbours; unit tests for parsing and round-tripping.
 12. LIT-19 repo: search over layout text columns, type code, project codes, creator/assignee; amount filters through `lit_record_amount`; server tests: RLS visibility, owned records never match, no amount oracle under runAs.
 13. LIT-19 UI: search box, period presets with date-basis toggle, filter panel on `/data`; en/lv keys; component tests.
 14. LIT-19 e2e ported from `~/projects/itcrm/e2e/tests/filters.spec.ts` (one case per criterion, empty result, combined filter) against 5441; tick verified ACs on LIT-19.
@@ -88,4 +88,4 @@ List query (LIT-19, LIT-22, LIT-21):
 17. LIT-21 model: migration adding the type-level `system` flag and the built-in `saved-filter` type (name, query); default `/data` list excludes system types; repo to save/rename/delete/restore; server tests under runAs (private to creator, shared through a group grant, owner rule unchanged).
 18. LIT-21 UI: save current filters under a name, picker on `/data` (URL stays the source of truth), `/filters` list with a readable summary, ids resolved to labels the user may read, 'unknown' for missing or unreadable; en/lv; component tests.
 19. LIT-21 e2e: save, apply, edit, delete/restore, a second user cannot see a private filter; tick verified ACs on LIT-21.
-20. Fresh-eyes review of `list-query` against "List query" design and the three tickets' ACs: fix or record gaps, run unit, client and full server projects plus the e2e specs touched, then set `Status: done` in the log.
+20. Fresh-eyes review of the LIT-19/22/21 work against "List query" design and the three tickets' ACs: fix or record gaps, run unit, client and full server projects plus the e2e specs touched, then set `Status: done` in the log.
