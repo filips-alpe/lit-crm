@@ -7,7 +7,12 @@ export const HISTORY_PAGE_SIZE = 50;
 const MAX_PAGE = 199;
 
 /** Update columns that hold the id of another row, and what that id points at. */
-const RELATION_COLUMNS = { creatorId: 'user', assigneeId: 'user', recordId: 'record' } as const;
+const RELATION_COLUMNS = {
+  creatorId: 'user',
+  assigneeId: 'user',
+  ownerId: 'user',
+  recordId: 'record',
+} as const;
 
 type DoorRow = {
   id: bigint;
@@ -29,7 +34,7 @@ type DoorRow = {
  * page is fetched: `nextBefore` is set only when that extra row exists, so "Load more" never
  * leads to an empty page.
  *
- * Relation ids in updated values (creator, assignee, linked record) are resolved to names
+ * Relation ids in updated values (creator, assignee, owner, linked record) are resolved to names
  * and titles with the same row-level-security-bound client; one the viewer cannot read
  * resolves to a null label (shown as "hidden record" or "unknown user"). Where `refs`
  * covers a column its raw id is dropped from `values`.

@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
@@ -13,6 +13,7 @@ import { buildRecordFormOptions } from '$lib/server/recordFormOptions';
 import { applyInvalidDateError, applyRecordRelationErrors } from '$lib/server/forms/relationErrors';
 import { ForbiddenError } from '$lib/server/db/errors';
 import * as m from '$lib/paraglide/messages.js';
+import { handedOffLocation } from '$lib/records/handOff';
 
 async function loadLayout(url: URL): Promise<{ id: string; layout: FormLayout } | null> {
   const id = url.searchParams.get('type');
@@ -58,6 +59,7 @@ export const actions: Actions = {
     // logged-in user owns the record.
     const creatorId = user.isAdmin ? (str('creatorId') ?? user.id) : user.id;
     const assigneeId = str('assigneeId');
+    const ownerId = str('ownerId');
     const recordId = str('recordId');
 
     // projectIds is universal (not a layout column), so read it off the form data.
@@ -66,6 +68,7 @@ export const actions: Actions = {
     const relationErrors = await validateRecordRelations({
       creatorId,
       assigneeId,
+      ownerId,
       recordId,
       projectIds,
     });
@@ -88,6 +91,8 @@ export const actions: Actions = {
       if (!applyInvalidDateError(form, err)) throw err;
       return fail(400, { form });
     }
+    // Handed to someone else (LIT-25): the writer cannot open it, so leave for the list.
+    if ('handedOff' in saved && ownerId) redirect(303, handedOffLocation(ownerId));
     return message(form, { saved });
   },
 };

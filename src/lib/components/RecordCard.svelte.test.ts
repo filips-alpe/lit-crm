@@ -53,3 +53,34 @@ describe('RecordCard renderer selection', () => {
     expect(document.querySelectorAll('span.rounded.bg-stone-100')).toHaveLength(2);
   });
 });
+
+describe('RecordCard owner and foot note (LIT-25)', () => {
+  it('shows the owner by name and the foot note text', async () => {
+    render(RecordCard, {
+      row: {
+        ...baseRow,
+        ownerId: 'u9',
+        owner: {
+          id: 'u9',
+          username: 'cy',
+          name: 'Cyrus Owner',
+          color: '#333333',
+          avatarSeed: null,
+        },
+        footNote: 'Kept in the margin',
+      },
+      type: {
+        ...baseType,
+        layout: {
+          fields: [
+            { id: 'who', label: 'Who', kind: 'text' as const, writeTo: 'title' },
+            { id: 'o', label: 'Owner', kind: 'user' as const, writeTo: 'ownerId' },
+            { id: 'fn', label: 'Foot note', kind: 'text' as const, writeTo: 'footNote' },
+          ],
+        },
+      },
+    });
+    await expect.element(page.getByText('Cyrus Owner')).toBeInTheDocument();
+    await expect.element(page.getByText('Kept in the margin')).toBeInTheDocument();
+  });
+});

@@ -338,3 +338,22 @@ describe('setFieldRequired / setFieldDefault', () => {
     expect('defaultValue' in setFieldKind(withText, 'a', 'user').fields[0]).toBe(false);
   });
 });
+
+describe('LIT-25 columns in the builder', () => {
+  it('offers footNote to text fields and ownerId to user fields', () => {
+    expect(columnsForKind('text')).toContain('footNote');
+    expect(columnsForKind('user')).toContain('ownerId');
+    expect(columnsForKind('number')).not.toContain('footNote');
+  });
+
+  it('a user field may pick ownerId when no other field writes it', () => {
+    const layout: FormLayout = {
+      fields: [{ id: 'a', label: 'Assignee', kind: 'user', writeTo: 'assigneeId' }],
+    };
+    const next = addEmptyField(layout);
+    const id = next.fields[next.fields.length - 1].id;
+    const asUser = setFieldKind(next, id, 'user');
+    expect(availableColumnsForField(asUser, id, 'user')).toContain('ownerId');
+    expect(availableColumnsForField(asUser, id, 'user')).not.toContain('assigneeId');
+  });
+});

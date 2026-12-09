@@ -234,7 +234,11 @@ describe('hand-off', () => {
     });
     const page = await runAs(w.bob.id, () => listRecordHistory(w.r1.id));
     expect(page.entries.length).toBeGreaterThan(0);
-    expect(JSON.stringify(page.entries)).toContain(w.bob.id);
+    // The owner change resolves to a user, like the assignee (the raw id is dropped).
+    expect(page.entries.find((e) => 'ownerId' in e.refs)?.refs.ownerId).toEqual({
+      kind: 'user',
+      label: 'BOB',
+    });
     await expect(
       runAs(w.alice.id, () => updateRecord(w.r1.id, { title: 'again' })),
     ).rejects.toBeInstanceOf(ForbiddenError);

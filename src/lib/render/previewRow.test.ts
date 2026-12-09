@@ -35,6 +35,7 @@ describe('previewRelations', () => {
     const out = previewRelations({}, options);
     expect(out.creator).toBeUndefined();
     expect(out.assignee).toBeUndefined();
+    expect(out.owner).toBeUndefined();
     expect(out.record).toBeUndefined();
     expect(out.projects).toEqual([]);
   });
@@ -45,5 +46,10 @@ describe('previewRelations', () => {
     expect(out.projects).toEqual([
       { projectId: 'p1', project: { id: 'p1', code: 'Alpha', color: '#333333' } },
     ]);
+  });
+
+  it('resolves the owner (LIT-25) from the user options', () => {
+    const out = previewRelations({ ownerId: 'u2' }, options);
+    expect(out.owner).toMatchObject({ id: 'u2', name: 'Bo' });
   });
 });

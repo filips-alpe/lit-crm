@@ -11,11 +11,12 @@ interface PreviewUser {
 
 /** The joined entities a live preview needs, resolved from the form's current ids
  *  against the loaded option lists. Mirrors the shape buildRendererProps reads off
- *  a saved row (creator/assignee/record + the project join), so an unsaved record's
+ *  a saved row (creator/assignee/owner/record + the project join), so an unsaved record's
  *  card can show relation labels and project chips before it is persisted. */
 export interface PreviewRelations {
   creator?: PreviewUser;
   assignee?: PreviewUser;
+  owner?: PreviewUser;
   record?: { id: string; title: string };
   projects: { projectId: string; project: RendererProjectChip }[];
 }
@@ -45,5 +46,11 @@ export function previewRelations(
     .filter((p): p is RendererProjectChip => !!p)
     .map((p) => ({ projectId: p.id, project: { id: p.id, code: p.code, color: p.color } }));
 
-  return { creator: user(data.creatorId), assignee: user(data.assigneeId), record, projects };
+  return {
+    creator: user(data.creatorId),
+    assignee: user(data.assigneeId),
+    owner: user(data.ownerId),
+    record,
+    projects,
+  };
 }

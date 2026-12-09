@@ -34,6 +34,8 @@ export const recordInclude = {
   },
   creator: person,
   assignee: person,
+  // The record's owner (LIT-25): only the owner can read an owned record, so only they see this.
+  owner: person,
   // The linked record (self-relation) — just enough to label it in a relation chip.
   record: {
     select: { id: true, title: true, note: true },

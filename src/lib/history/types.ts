@@ -14,7 +14,7 @@ export type HistoryEntry = {
   /** The new value of each changed column the viewer may see (update rows only). */
   values: Record<string, unknown>;
   /**
-   * For a changed relation column (creatorId, assigneeId, recordId): what its id points at.
+   * For a changed relation column (creatorId, assigneeId, ownerId, recordId): what its id points at.
    * The raw id is not in `values` for these columns. `label` is null when the viewer cannot read it, '' when it has no title.
    */
   refs: Record<string, { kind: 'user' | 'record'; label: string | null }>;

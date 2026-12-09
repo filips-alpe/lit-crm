@@ -2,6 +2,8 @@ import type { PageServerLoad } from './$types';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { listRecords } from '$lib/server/repos/records';
 import { getTypeById, listTypes } from '$lib/server/repos/types';
+import { resolveUserOptions } from '$lib/server/repos/users';
+import { HANDED_TO_PARAM } from '$lib/records/handOff';
 import {
   listRecordsOptions,
   parseRecordListQuery,
@@ -15,10 +17,15 @@ export const load: PageServerLoad = async (event) => {
   const { includeDeleted, sort, typeId, correspondent } = query;
   const view = url.searchParams.get('view') === 'grid' ? 'grid' : 'list';
 
-  const [typeRow, allTypes] = await Promise.all([
+  // Set by a save that handed a record to another owner (LIT-25): name them in a notice.
+  const handedToId = url.searchParams.get(HANDED_TO_PARAM);
+
+  const [typeRow, allTypes, handedToUsers] = await Promise.all([
     typeId ? getTypeById(typeId) : Promise.resolve(null),
     listTypes(),
+    handedToId ? resolveUserOptions([handedToId]) : Promise.resolve([]),
   ]);
+  const handedTo = handedToId ? { name: handedToUsers[0]?.name ?? null } : null;
 
   const result = await listRecords(listRecordsOptions(query, typeRow?.id ?? null));
 
@@ -46,5 +53,6 @@ export const load: PageServerLoad = async (event) => {
     typeFilter,
     typeOptions,
     correspondentFilter: correspondent,
+    handedTo,
   };
 };

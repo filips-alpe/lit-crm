@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRendererProps } from './props';
+import { buildRendererProps, presentFields } from './props';
 import type { FormLayout } from '$lib/forms/layout';
 
 const layout: FormLayout = {
@@ -140,5 +140,59 @@ describe('buildRendererProps', () => {
     const empty = buildRendererProps(row({ sum: null }), type);
     expect(empty.fields.amount.masked).toBeUndefined();
     expect(empty.fields.amount.value).toBeNull();
+  });
+});
+
+describe('buildRendererProps: owner and foot note (LIT-25)', () => {
+  const ownedLayout: FormLayout = {
+    fields: [
+      { id: 'keeper', label: 'Owner', kind: 'user', writeTo: 'ownerId' },
+      { id: 'fn', label: 'Foot note', kind: 'text', writeTo: 'footNote' },
+    ],
+  };
+
+  it('resolves an ownerId field to the joined owner and shows the foot note text', () => {
+    const props = buildRendererProps(
+      row({
+        ownerId: 'u3',
+        owner: { id: 'u3', username: 'cy', name: 'Cy', color: '#333', avatarSeed: 'seedC' },
+        footNote: '  See the margin.  ',
+      }),
+      { ...type, layout: ownedLayout },
+    );
+    expect(props.fields.keeper.value).toBe('Cy');
+    expect(props.fields.keeper.relation).toEqual({
+      id: 'u3',
+      label: 'Cy',
+      color: '#333',
+      avatarSeed: 'seedC',
+    });
+    expect(props.fields.fn.value).toBe('See the margin.');
+  });
+
+  it('an unowned record has no owner relation and no value', () => {
+    const props = buildRendererProps(row({ ownerId: null, owner: null, footNote: null }), {
+      ...type,
+      layout: ownedLayout,
+    });
+    expect(props.fields.keeper.relation).toBeNull();
+    expect(props.fields.keeper.value).toBeNull();
+    expect(props.fields.fn.value).toBeNull();
+  });
+
+  it('the generic card body lists the owner by name, and skips an unresolved relation', () => {
+    const shown = presentFields(
+      row({
+        ownerId: 'u3',
+        owner: { id: 'u3', username: 'cy', name: 'Cy', color: '#333', avatarSeed: null },
+        footNote: 'Margin',
+      }),
+      { ...type, layout: ownedLayout },
+    );
+    expect(shown).toEqual([
+      { id: 'keeper', label: 'Owner', value: 'Cy' },
+      { id: 'fn', label: 'Foot note', value: 'Margin' },
+    ]);
+    expect(presentFields(row({ ownerId: 'u3' }), { ...type, layout: ownedLayout })).toEqual([]);
   });
 });

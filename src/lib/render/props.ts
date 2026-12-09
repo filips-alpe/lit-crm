@@ -90,6 +90,7 @@ function projectChips(row: RendererRow): RendererProjectChip[] {
 const USER_RELATION_ACCESSOR: Record<string, string> = {
   creatorId: 'creator',
   assigneeId: 'assignee',
+  ownerId: 'owner',
 };
 
 /** Resolve a relation field to its target descriptor from the row's joined
@@ -136,9 +137,13 @@ export function presentFields(
 ): { id: string; label: string; value: NonNullable<FormattedFieldValue> }[] {
   const out: { id: string; label: string; value: NonNullable<FormattedFieldValue> }[] = [];
   for (const f of type.layout?.fields ?? []) {
+    // A relation shows its joined entity's label (a bare id is not a display value).
+    const isRelation = f.kind === 'user' || f.kind === 'record';
     const value = isMasked(row, f.kind, f.writeTo)
       ? m.this_game_deer_jolt()
-      : formatFieldValue(f.kind, f.writeTo, row[f.writeTo]);
+      : isRelation
+        ? resolveRelation(f.kind, f.writeTo, row)?.label || null
+        : formatFieldValue(f.kind, f.writeTo, row[f.writeTo]);
     if (value !== null) out.push({ id: f.id, label: f.label, value });
   }
   return out;
