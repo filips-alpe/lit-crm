@@ -267,7 +267,6 @@
   "topical_minor_hawk_hack": "You can view this record but not change it.",
   "best_slimy_barbel_peek": "You are not allowed to change this record.",
   "civil_inclusive_mole_treat": "Delete record",
-  "zippy_same_lobster_attend": "Delete this record permanently?",
   "main_slow_stork_embrace": "Only administrators can change the creator.",
   "lucky_many_oryx_file": "No users yet.",
   "early_key_lamb_taste": "Code is required",
@@ -304,5 +303,12 @@
   "cool_left_swallow_clasp": "Yours",
   "arable_sharp_cobra_walk": "Save with these choices",
   "north_these_capybara_surge": "This record was deleted by someone else. Your changes are kept below but cannot be saved.",
-  "patient_mellow_moose_hack": "Choose which value to keep for each field. Your other changes are kept."
+  "patient_mellow_moose_hack": "Choose which value to keep for each field. Your other changes are kept.",
+  "last_calm_chipmunk_cure": "This record is deleted.",
+  "quaint_ago_wolf_pinch": "Restore",
+  "main_raw_squirrel_clip": "Purge",
+  "slow_plane_quail_blend": "Purge this record permanently? This cannot be undone.",
+  "late_ornate_tortoise_persist": "Yes, purge",
+  "active_male_panther_sail": "Only a deleted record can be purged.",
+  "weary_minor_dachshund_foster": "{actor} restored the record"
 }

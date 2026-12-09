@@ -191,7 +191,11 @@
   <!-- Clicking the row body is a mouse shortcut; the link below is the real,
        keyboard-reachable control (visible on focus) with a per-record name. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="relative cursor-pointer {cls}" onclick={(e) => openFromRow(e, row.id)}>
+  <div
+    class={['relative cursor-pointer', cls, row.status !== 'ACTIVE' && 'opacity-60 grayscale']}
+    data-deleted={row.status !== 'ACTIVE' ? '' : undefined}
+    onclick={(e) => openFromRow(e, row.id)}
+  >
     {#if data.view === 'grid'}
       <RecordCard {row} type={row.type} />
     {:else}

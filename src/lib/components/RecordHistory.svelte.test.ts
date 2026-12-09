@@ -52,6 +52,24 @@ describe('RecordHistory', () => {
     expect(items()[0].textContent).toContain('Unknown user redacted Headline');
   });
 
+  it('labels a status change as deleted or restored, without a raw status value', () => {
+    render(RecordHistory, {
+      recordId: 'r1',
+      layout,
+      history: {
+        nextBefore: null,
+        entries: [
+          entry({ id: '2', changed: ['status'], values: { status: 'ACTIVE' } }),
+          entry({ id: '1', actorName: 'Bob', changed: ['status'], values: { status: 'INACTIVE' } }),
+        ],
+      },
+    });
+    const rows = items();
+    expect(rows[0].textContent).toContain('Alice restored the record');
+    expect(rows[1].textContent).toContain('Bob deleted the record');
+    expect(rows.map((r) => r.textContent).join(' ')).not.toMatch(/INACTIVE|ACTIVE|status/);
+  });
+
   it('says so when there is no history', () => {
     render(RecordHistory, { recordId: 'r1', layout, history: { entries: [], nextBefore: null } });
     expect(items()).toHaveLength(0);

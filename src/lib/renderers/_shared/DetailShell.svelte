@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import TypeBadge from '$lib/components/TypeBadge.svelte';
   import AvatarImage from '$lib/components/AvatarImage.svelte';
   import RecordConflict from '$lib/components/RecordConflict.svelte';
@@ -35,18 +36,61 @@
   const date = $derived(formatDate(record.createdAt));
   const readOnly = !!getRecordOptions().access?.readOnly;
   const canDelete = $derived(record.canWrite !== false && getRecordOptions().access !== undefined);
+  const deleted = $derived(record.status === 'INACTIVE');
+  const actionUrl = (name: 'save' | 'delete' | 'restore' | 'purge') =>
+    `${resolve('/(app)/data/[id]', { id: record.id })}?/${name}`;
+  // Purge cannot be undone, so it asks first, in the page.
+  let confirmingPurge = $state(false);
+  const purgeRefused = $derived(
+    !!(page.form as { purgeRefused?: boolean } | null | undefined)?.purgeRefused,
+  );
 
   const selectedProjects = $derived(
     Array.isArray($formData.projectIds) ? ($formData.projectIds as string[]) : [],
   );
 </script>
 
-<form
-  method="POST"
-  action={`${resolve('/(app)/data/[id]', { id: record.id })}?/save`}
-  use:enhance
-  class="flex w-full flex-col gap-4"
->
+{#if deleted}
+  <div
+    role="status"
+    data-testid="record-deleted-banner"
+    class="mb-4 flex flex-wrap items-center gap-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+  >
+    <span class="flex-1">{m.last_calm_chipmunk_cure()}</span>
+    {#if canDelete}
+      {#if confirmingPurge}
+        <span class="font-medium text-red-800">{m.slow_plane_quail_blend()}</span>
+        <form method="POST" action={actionUrl('purge')}>
+          <button type="submit" class="rounded bg-red-700 px-3 py-1 text-white hover:bg-red-800"
+            >{m.late_ornate_tortoise_persist()}</button
+          >
+        </form>
+        <button
+          type="button"
+          class="underline hover:text-amber-950"
+          onclick={() => (confirmingPurge = false)}>{m.minor_basic_vulture_renew()}</button
+        >
+      {:else}
+        <form method="POST" action={actionUrl('restore')}>
+          <button type="submit" class="rounded bg-stone-700 px-3 py-1 text-white hover:bg-stone-800"
+            >{m.quaint_ago_wolf_pinch()}</button
+          >
+        </form>
+        <button
+          type="button"
+          class="text-red-700 underline hover:text-red-900"
+          onclick={() => (confirmingPurge = true)}>{m.main_raw_squirrel_clip()}</button
+        >
+      {/if}
+    {/if}
+  </div>
+{/if}
+{#if purgeRefused}
+  <p role="alert" class="mb-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+    {m.active_male_panther_sail()}
+  </p>
+{/if}
+<form method="POST" action={actionUrl('save')} use:enhance class="flex w-full flex-col gap-4">
   <header class="flex items-center gap-3 border-b border-stone-200 pb-3">
     <TypeBadge
       code={record.type.code}
@@ -103,15 +147,9 @@
     </footer>
   {/if}
 </form>
-{#if canDelete}
-  <form
-    method="POST"
-    action={`${resolve('/(app)/data/[id]', { id: record.id })}?/delete`}
-    class="mt-2 flex justify-start"
-    onsubmit={(e) => {
-      if (!confirm(m.zippy_same_lobster_attend())) e.preventDefault();
-    }}
-  >
+{#if canDelete && !deleted}
+  <!-- Delete only deactivates (the record can be restored), so it needs no confirmation. -->
+  <form method="POST" action={actionUrl('delete')} class="mt-2 flex justify-start">
     <button type="submit" class="text-sm text-red-700 underline hover:text-red-900"
       >{m.civil_inclusive_mole_treat()}</button
     >

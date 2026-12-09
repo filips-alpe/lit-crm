@@ -267,7 +267,6 @@
   "topical_minor_hawk_hack": "Šo ierakstu var skatīt, bet nevar mainīt.",
   "best_slimy_barbel_peek": "Jums nav tiesību mainīt šo ierakstu.",
   "civil_inclusive_mole_treat": "Dzēst ierakstu",
-  "zippy_same_lobster_attend": "Dzēst šo ierakstu neatgriezeniski?",
   "main_slow_stork_embrace": "Autoru var mainīt tikai administratori.",
   "lucky_many_oryx_file": "Vēl nav lietotāju.",
   "early_key_lamb_taste": "Kods ir obligāts",
@@ -304,5 +303,12 @@
   "cool_left_swallow_clasp": "Jūsu versija",
   "arable_sharp_cobra_walk": "Saglabāt ar šīm izvēlēm",
   "north_these_capybara_surge": "Kāds cits ir izdzēsis šo ierakstu. Jūsu izmaiņas ir saglabātas zemāk, bet tās nevar saglabāt.",
-  "patient_mellow_moose_hack": "Izvēlieties, kuru vērtību paturēt katram laukam. Pārējās jūsu izmaiņas tiek paturētas."
+  "patient_mellow_moose_hack": "Izvēlieties, kuru vērtību paturēt katram laukam. Pārējās jūsu izmaiņas tiek paturētas.",
+  "last_calm_chipmunk_cure": "Šis ieraksts ir dzēsts.",
+  "quaint_ago_wolf_pinch": "Atjaunot",
+  "main_raw_squirrel_clip": "Dzēst neatgriezeniski",
+  "slow_plane_quail_blend": "Dzēst šo ierakstu neatgriezeniski? To nevar atsaukt.",
+  "late_ornate_tortoise_persist": "Jā, dzēst",
+  "active_male_panther_sail": "Neatgriezeniski dzēst var tikai dzēstu ierakstu.",
+  "weary_minor_dachshund_foster": "{actor} atjaunoja ierakstu"
 }

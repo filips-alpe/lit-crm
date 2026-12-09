@@ -101,12 +101,13 @@ describe('record pages under row-level security', () => {
     expect(Number(row.sum)).toBe(50);
   });
 
-  it('delete: writers deactivate (soft delete), readers get 403, strangers 403', async () => {
+  it('delete: writers deactivate (soft delete), readers get 403, strangers 404', async () => {
     await expect(asUser(w.dora, () => actions.delete(ev(w.r2.id, w.dora)))).rejects.toMatchObject({
       status: 403,
     });
+    // bob cannot read R1: like the page itself, it is a missing record to him
     await expect(asUser(w.bob, () => actions.delete(ev(w.r1.id, w.bob)))).rejects.toMatchObject({
-      status: 403,
+      status: 404,
     });
     await expect(asUser(w.alice, () => actions.delete(ev(w.r1.id, w.alice)))).rejects.toMatchObject(
       {
@@ -117,6 +118,65 @@ describe('record pages under row-level security', () => {
     expect((await prismaOwner.record.findUniqueOrThrow({ where: { id: w.r1.id } })).status).toBe(
       'INACTIVE',
     );
+  });
+
+  it('restore and purge (LIT-23): writers only; purge refuses an active record', async () => {
+    const status = async (id: string) =>
+      (await prismaOwner.record.findUnique({ where: { id } }))?.status ?? null;
+
+    // purge of an ACTIVE record is refused with 409 and leaves it alone
+    const refused = await asUser(w.bob, () => actions.purge(ev(w.r2.id, w.bob)));
+    expect(refused).toMatchObject({ status: 409, data: { purgeRefused: true } });
+    expect(await status(w.r2.id)).toBe('ACTIVE');
+
+    await expect(asUser(w.bob, () => actions.delete(ev(w.r2.id, w.bob)))).rejects.toMatchObject({
+      status: 303,
+    });
+    expect(await status(w.r2.id)).toBe('INACTIVE');
+
+    // the READ-grant reader still sees the deleted record, flagged, and may not change it
+    const seen = (await asUser(w.dora, () => load(ev(w.r2.id, w.dora)))) as never as {
+      record: { status: string };
+      history: { entries: { changed: string[]; values: Record<string, unknown> }[] };
+    };
+    expect(seen.record.status).toBe('INACTIVE');
+    expect(seen.history.entries[0]).toMatchObject({
+      changed: ['status'],
+      values: { status: 'INACTIVE' },
+    });
+    for (const act of [actions.restore, actions.purge])
+      await expect(asUser(w.dora, () => act(ev(w.r2.id, w.dora)))).rejects.toMatchObject({
+        status: 403,
+      });
+    // a stranger cannot find it at all
+    await expect(
+      asUser(w.alice, () => actions.restore(ev(w.r2.id, w.alice))),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(await status(w.r2.id)).toBe('INACTIVE');
+
+    // restore lands back on the record page, ACTIVE, with a "restored" history row
+    await expect(asUser(w.bob, () => actions.restore(ev(w.r2.id, w.bob)))).rejects.toMatchObject({
+      status: 303,
+      location: `/data/${w.r2.id}`,
+    });
+    expect(await status(w.r2.id)).toBe('ACTIVE');
+    const back = (await asUser(w.bob, () => load(ev(w.r2.id, w.bob)))) as never as {
+      history: { entries: { changed: string[]; values: Record<string, unknown> }[] };
+    };
+    expect(back.history.entries[0]).toMatchObject({
+      changed: ['status'],
+      values: { status: 'ACTIVE' },
+    });
+
+    // delete then purge removes it for good and goes back to the list
+    await expect(asUser(w.bob, () => actions.delete(ev(w.r2.id, w.bob)))).rejects.toMatchObject({
+      status: 303,
+    });
+    await expect(asUser(w.bob, () => actions.purge(ev(w.r2.id, w.bob)))).rejects.toMatchObject({
+      status: 303,
+      location: '/data',
+    });
+    expect(await status(w.r2.id)).toBeNull();
   });
 
   it('the list shows only readable records with their mask flag', async () => {

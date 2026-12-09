@@ -9,6 +9,9 @@ import {
   listCorrespondenceMap,
   updateRecord,
   deactivateRecord,
+  restoreRecord,
+  purgeRecord,
+  RecordNotInactiveError,
   validateRecordRelations,
   type UpdateRecordInput,
 } from '$lib/server/repos/records';
@@ -194,12 +197,38 @@ export const actions: Actions = {
   // Delete on a record soft-deletes it (LIT-23): it goes INACTIVE and can be restored or purged.
   delete: async (event) => {
     requireUser(event);
+    await asWriter(event.params.id, () => deactivateRecord(event.params.id));
+    redirect(303, '/data');
+  },
+
+  // Restore brings a deleted record back; its page then shows it as active again.
+  restore: async (event) => {
+    requireUser(event);
+    await asWriter(event.params.id, () => restoreRecord(event.params.id));
+    redirect(303, `/data/${encodeURIComponent(event.params.id)}`);
+  },
+
+  // Purge removes a deleted record for good. An active record is never purged.
+  purge: async (event) => {
+    requireUser(event);
     try {
-      await deactivateRecord(event.params.id);
+      await asWriter(event.params.id, () => purgeRecord(event.params.id));
     } catch (err) {
-      if (err instanceof ForbiddenError) error(403, m.best_slimy_barbel_peek());
+      if (err instanceof RecordNotInactiveError) return fail(409, { purgeRefused: true });
       throw err;
     }
     redirect(303, '/data');
   },
 };
+
+/** Runs a status change on a record the user can read: an unreadable or missing record is a
+ *  404, a missing write grant a 403. */
+async function asWriter<T>(id: string, write: () => Promise<T>): Promise<T> {
+  if (!(await getRecordById(id))) error(404, m.cozy_late_capybara_greet());
+  try {
+    return await write();
+  } catch (err) {
+    if (err instanceof ForbiddenError) error(403, m.best_slimy_barbel_peek());
+    throw err;
+  }
+}

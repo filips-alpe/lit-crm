@@ -64,6 +64,11 @@
       case 'REDACT':
         return m.cuddly_dirty_opossum_boost({ actor, fields: labels(e.changed) });
       default:
+        // A status change is a soft delete or a restore (LIT-23), not an edit of a field.
+        if (e.changed.includes('status') && e.values.status === 'INACTIVE')
+          return m.even_brave_vole_startle({ actor });
+        if (e.changed.includes('status') && e.values.status === 'ACTIVE')
+          return m.weary_minor_dachshund_foster({ actor });
         return m.nice_cuddly_seal_jolt({ actor, fields: labels(e.changed) });
     }
   }
@@ -87,7 +92,7 @@
           </div>
           {#if e.action === 'UPDATE' && e.kind === 'record'}
             <dl class="mt-1 text-xs text-stone-600">
-              {#each e.changed.filter((c) => c in e.values || c in e.refs) as col (col)}
+              {#each e.changed.filter((c) => c !== 'status' && (c in e.values || c in e.refs)) as col (col)}
                 <div class="flex gap-2">
                   <dt class="font-medium">{historyColumnLabel(col, layout)}</dt>
                   <dd class="min-w-0 break-words">

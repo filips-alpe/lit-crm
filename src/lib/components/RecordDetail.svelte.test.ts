@@ -369,6 +369,84 @@ describe('RecordDetail', () => {
       );
       await expect.element(page.getByRole('button', { name: 'Save' })).toBeInTheDocument();
       await expect.element(page.getByRole('button', { name: 'Delete record' })).toBeInTheDocument();
+      expect(document.querySelector('[data-testid="record-deleted-banner"]')).toBeNull();
     });
+  });
+
+  describe('a deleted (INACTIVE) record (LIT-23)', () => {
+    const layout: FormLayout = {
+      fields: [{ id: 'title', label: 'Title', kind: 'text', writeTo: 'title' }],
+    };
+    const deleted = (canWrite: boolean) => ({
+      ...build(layout, null, { title: 'Gone', status: 'INACTIVE', canWrite }),
+      options: {
+        users: [],
+        records: [],
+        projects: [],
+        access: { readOnly: !canWrite, lockCreator: true, maskedColumns: [] },
+      },
+    });
+    const actionOf = (name: string) =>
+      document.querySelector<HTMLFormElement>(`form[action$="?/${name}"]`);
+
+    it('says so and offers Restore and Purge to a writer, with no Delete', async () => {
+      render(RecordDetail, deleted(true));
+      await expect.element(page.getByText('This record is deleted.')).toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: 'Purge' })).toBeInTheDocument();
+      expect(actionOf('restore')?.getAttribute('action')).toBe('/data/r1?/restore');
+      expect(actionOf('delete')).toBeNull();
+      expect(page.getByRole('button', { name: 'Delete record' }).query()).toBeNull();
+    });
+
+    it('asks in the page before purging, and Cancel backs out', async () => {
+      const confirmSpy = vi.spyOn(window, 'confirm');
+      render(RecordDetail, deleted(true));
+      expect(actionOf('purge')).toBeNull();
+
+      await page.getByRole('button', { name: 'Purge' }).click();
+      await expect
+        .element(page.getByText('Purge this record permanently? This cannot be undone.'))
+        .toBeInTheDocument();
+      expect(actionOf('purge')?.getAttribute('action')).toBe('/data/r1?/purge');
+      await expect.element(page.getByRole('button', { name: 'Yes, purge' })).toBeInTheDocument();
+      expect(actionOf('restore')).toBeNull();
+
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      expect(actionOf('purge')).toBeNull();
+      await expect.element(page.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      confirmSpy.mockRestore();
+    });
+
+    it('a reader sees the deleted notice but no Restore or Purge', async () => {
+      render(RecordDetail, deleted(false));
+      await expect.element(page.getByText('This record is deleted.')).toBeInTheDocument();
+      expect(actionOf('restore')).toBeNull();
+      expect(page.getByRole('button', { name: 'Purge' }).query()).toBeNull();
+    });
+  });
+
+  it('Delete on an active record posts the delete action without a browser dialog', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    const layout: FormLayout = {
+      fields: [{ id: 'title', label: 'Title', kind: 'text', writeTo: 'title' }],
+    };
+    render(RecordDetail, {
+      ...build(layout, null, { title: 'Here', canWrite: true }),
+      options: {
+        users: [],
+        records: [],
+        projects: [],
+        access: { readOnly: false, lockCreator: true, maskedColumns: [] },
+      },
+    });
+    const form = document.querySelector<HTMLFormElement>('form[action$="?/delete"]');
+    expect(form?.getAttribute('action')).toBe('/data/r1?/delete');
+    // Stop the real navigation; the point is that no confirm() blocks the submit.
+    form?.addEventListener('submit', (e) => e.preventDefault());
+    await page.getByRole('button', { name: 'Delete record' }).click();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 });
