@@ -3,10 +3,10 @@ id: LIT-24
 title: >-
   User management: create, edit name/username/phone, disable and restore users
   (itcrm Users)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-11-20 15:54'
+updated_date: '2026-12-09 19:15'
 labels:
   - itcrm
   - users
@@ -32,12 +32,12 @@ Add admin-only user creation and editing. Keep login username-only (LIT-10 stays
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 An admin can create a user (username unique case-insensitively, name, colour, phone, isAdmin) with a field-level duplicate error
-- [ ] #2 An admin can edit username, name, phone, colour and status; a user can edit their own name, phone, colour and avatar in /settings
-- [ ] #3 User gets a nullable `phone` column (migration; lit_user has table-level grants and an admin-only insert policy, so no column grant is needed; the login picker functions lit_login_users/lit_resolve_user must not expose it)
-- [ ] #4 Disabled users disappear from the login picker and can no longer sign in; restoring brings them back; the last active admin cannot be disabled (existing guard)
-- [ ] #5 Renaming a username does not break sessions or history references (they use the user id)
-- [ ] #6 Server tests (RLS: only an admin writes); e2e: create, duplicate, disable (cannot log in), restore
+- [x] #1 An admin can create a user (username unique case-insensitively, name, colour, phone, isAdmin) with a field-level duplicate error
+- [x] #2 An admin can edit username, name, phone, colour and status; a user can edit their own name, phone, colour and avatar in /settings
+- [x] #3 User gets a nullable `phone` column (migration; lit_user has table-level grants and an admin-only insert policy, so no column grant is needed; the login picker functions lit_login_users/lit_resolve_user must not expose it)
+- [x] #4 Disabled users disappear from the login picker and can no longer sign in; restoring brings them back; the last active admin cannot be disabled (existing guard)
+- [x] #5 Renaming a username does not break sessions or history references (they use the user id)
+- [x] #6 Server tests (RLS: only an admin writes); e2e: create, duplicate, disable (cannot log in), restore
 <!-- AC:END -->
 
 ## Implementation Notes
