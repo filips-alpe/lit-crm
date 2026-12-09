@@ -101,7 +101,7 @@ describe('record pages under row-level security', () => {
     expect(Number(row.sum)).toBe(50);
   });
 
-  it('delete: writers delete, readers get 403, strangers 403', async () => {
+  it('delete: writers deactivate (soft delete), readers get 403, strangers 403', async () => {
     await expect(asUser(w.dora, () => actions.delete(ev(w.r2.id, w.dora)))).rejects.toMatchObject({
       status: 403,
     });
@@ -113,7 +113,10 @@ describe('record pages under row-level security', () => {
         status: 303,
       },
     );
-    expect(await prismaOwner.record.count({ where: { id: w.r1.id } })).toBe(0);
+    // soft delete: the row stays, INACTIVE
+    expect((await prismaOwner.record.findUniqueOrThrow({ where: { id: w.r1.id } })).status).toBe(
+      'INACTIVE',
+    );
   });
 
   it('the list shows only readable records with their mask flag', async () => {

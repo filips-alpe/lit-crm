@@ -5,13 +5,17 @@ import { ForbiddenError } from '$lib/server/db/errors';
 import { makeWorld, type World } from '$lib/server/db/rls.testutil';
 import {
   createRecord,
-  deleteRecord,
+  deactivateRecord,
   getRecordById,
   listRecords,
+  purgeRecord,
+  RecordNotInactiveError,
+  restoreRecord,
   searchRecordOptions,
   updateRecord,
 } from './records';
 import { loadDashboardData } from './dashboard';
+import { RecordConflictError, recordVersion } from '$lib/recordMerge';
 import { addType, countRecordsWithData, updateType } from './types';
 import {
   LastAdminError,
@@ -83,25 +87,44 @@ describe('records follow row-level security', () => {
     await expect(
       runAs(w.bob.id, () => updateRecord(w.r1.id, { title: 'x' })),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(runAs(w.dora.id, () => deleteRecord(w.r2.id))).rejects.toBeInstanceOf(
+    await expect(runAs(w.dora.id, () => deactivateRecord(w.r2.id))).rejects.toBeInstanceOf(
       ForbiddenError,
     );
-    await expect(runAs(w.bob.id, () => deleteRecord(w.r1.id))).rejects.toBeInstanceOf(
+    await expect(runAs(w.bob.id, () => deactivateRecord(w.r1.id))).rejects.toBeInstanceOf(
       ForbiddenError,
     );
-    await expect(runAs(null, () => deleteRecord(w.r1.id))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(runAs(null, () => deactivateRecord(w.r1.id))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    // purge needs write too, also once the record is INACTIVE
+    await prismaOwner.record.updateMany({ data: { status: 'INACTIVE' } });
+    await expect(runAs(w.dora.id, () => restoreRecord(w.r2.id))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(runAs(w.dora.id, () => purgeRecord(w.r2.id))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(runAs(w.bob.id, () => purgeRecord(w.r1.id))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(runAs(null, () => purgeRecord(w.r1.id))).rejects.toBeInstanceOf(ForbiddenError);
     expect(await prismaOwner.record.count()).toBe(3);
   });
 
-  it('a writer edits and hard-deletes; links go with the record', async () => {
+  it('a writer edits, deactivates and purges; links and mentions go with the record', async () => {
     const saved = await runAs(w.alice.id, () =>
       updateRecord(w.r1.id, { title: 'R1b', sum: 7, projectIds: [] }),
     );
     expect(saved).toMatchObject({ title: 'R1b', sum: 7, amountsMasked: false });
     await runAs(w.alice.id, () => updateRecord(w.r1.id, { projectIds: [w.project.id] }));
-    await runAs(w.alice.id, () => deleteRecord(w.r1.id));
+    await prismaOwner.recordMention.create({
+      data: { sourceId: w.r1.id, entityId: w.r2.id, start: 0, end: 2 },
+    });
+    await runAs(w.alice.id, () => deactivateRecord(w.r1.id));
+    await runAs(w.alice.id, () => purgeRecord(w.r1.id));
     expect(await prismaOwner.record.count({ where: { id: w.r1.id } })).toBe(0);
     expect(await prismaOwner.projectRecord.count()).toBe(0);
+    expect(await prismaOwner.recordMention.count()).toBe(0);
   });
 
   it('an editor who cannot see the amounts saves the rest and never overwrites them', async () => {
@@ -144,13 +167,102 @@ describe('records follow row-level security', () => {
   });
 });
 
+/** What the gateway role sees of lit_record for this user. */
+async function gatewaySees(uid: string): Promise<string[]> {
+  const [, , rows] = await prismaOwner.$transaction([
+    prismaOwner.$executeRaw`SELECT set_config('app.user_id', ${uid}, true)`,
+    prismaOwner.$executeRawUnsafe('SET LOCAL ROLE lit_gateway'),
+    prismaOwner.$queryRaw<{ id: string }[]>`SELECT id FROM lit_record`,
+  ]);
+  return rows.map((r) => r.id);
+}
+
+describe('soft delete (LIT-23): deactivate, restore, purge', () => {
+  it('an INACTIVE record stays readable to its readers, leaves the default list, and leaves the gateway', async () => {
+    // dora reads R2 through a READ grant; bob writes it
+    expect(await gatewaySees(w.dora.id)).toContain(w.r2.id);
+    const off = await runAs(w.bob.id, () => deactivateRecord(w.r2.id));
+    expect(off).toMatchObject({ id: w.r2.id, status: 'INACTIVE' });
+    expect(await runAs(w.dora.id, () => getRecordById(w.r2.id))).toMatchObject({
+      status: 'INACTIVE',
+    });
+    expect(titles((await runAs(w.dora.id, () => listRecords())).rows)).not.toContain('R2');
+    expect(
+      titles((await runAs(w.dora.id, () => listRecords({ includeDeleted: true }))).rows),
+    ).toContain('R2');
+    expect(await gatewaySees(w.dora.id)).not.toContain(w.r2.id);
+    expect(await gatewaySees(w.bob.id)).not.toContain(w.r2.id);
+
+    await runAs(w.bob.id, () => restoreRecord(w.r2.id));
+    expect(await gatewaySees(w.dora.id)).toContain(w.r2.id);
+    expect(titles((await runAs(w.dora.id, () => listRecords())).rows)).toContain('R2');
+  });
+
+  it('records each status change as an UPDATE whose changed contains status', async () => {
+    await runAs(w.bob.id, () => deactivateRecord(w.r2.id));
+    await runAs(w.bob.id, () => restoreRecord(w.r2.id));
+    const rows = await runAs(
+      w.bob.id,
+      () =>
+        prisma.$queryRaw<
+          {
+            action: string;
+            changed: string[] | null;
+            actorId: string | null;
+            data: { status?: string };
+          }[]
+        >`SELECT action, changed, "actorId", data FROM lit_record_history(${w.r2.id})`,
+    );
+    const statusRows = rows.filter((r) => r.changed?.includes('status'));
+    expect(statusRows).toHaveLength(2);
+    for (const r of statusRows) expect(r).toMatchObject({ action: 'UPDATE', actorId: w.bob.id });
+    expect(statusRows.map((r) => r.data.status).sort()).toEqual(['ACTIVE', 'INACTIVE']);
+  });
+
+  it('purge refuses an ACTIVE record and leaves it whole', async () => {
+    await expect(runAs(w.bob.id, () => purgeRecord(w.r2.id))).rejects.toBeInstanceOf(
+      RecordNotInactiveError,
+    );
+    await expect(runAs(w.admin.id, () => purgeRecord(w.r2.id))).rejects.toBeInstanceOf(
+      RecordNotInactiveError,
+    );
+    expect(await prismaOwner.record.count({ where: { id: w.r2.id } })).toBe(1);
+    // restored again after a deactivate: refused again
+    await runAs(w.bob.id, () => deactivateRecord(w.r2.id));
+    await runAs(w.bob.id, () => restoreRecord(w.r2.id));
+    await expect(runAs(w.bob.id, () => purgeRecord(w.r2.id))).rejects.toBeInstanceOf(
+      RecordNotInactiveError,
+    );
+  });
+
+  it('deactivate is version-guarded like an edit', async () => {
+    const before = await runAs(w.bob.id, () => getRecordById(w.r2.id));
+    const version = recordVersion(before!.updatedAt);
+    await runAs(w.bob.id, () => updateRecord(w.r2.id, { title: 'moved on' }));
+    await expect(
+      runAs(w.bob.id, () => deactivateRecord(w.r2.id, { expectedVersion: version })),
+    ).rejects.toBeInstanceOf(RecordConflictError);
+    expect((await prismaOwner.record.findUniqueOrThrow({ where: { id: w.r2.id } })).status).toBe(
+      'ACTIVE',
+    );
+    const now = await runAs(w.bob.id, () => getRecordById(w.r2.id));
+    await runAs(w.bob.id, () =>
+      deactivateRecord(w.r2.id, { expectedVersion: recordVersion(now!.updatedAt) }),
+    );
+    expect((await prismaOwner.record.findUniqueOrThrow({ where: { id: w.r2.id } })).status).toBe(
+      'INACTIVE',
+    );
+  });
+});
+
 describe('delete with links the user cannot see', () => {
   it('a writer deletes a record whose link points at a project they cannot read', async () => {
     const hidden = await prismaOwner.project.create({ data: { code: 'Q', creatorId: w.bob.id } });
     await prismaOwner.projectRecord.create({ data: { projectId: hidden.id, recordId: w.r1.id } });
     // alice cannot read Q, so she cannot see or remove that link herself
     expect(await runAs(w.alice.id, () => prisma.projectRecord.count())).toBe(1);
-    await runAs(w.alice.id, () => deleteRecord(w.r1.id));
+    await runAs(w.alice.id, () => deactivateRecord(w.r1.id));
+    await runAs(w.alice.id, () => purgeRecord(w.r1.id));
     expect(await prismaOwner.record.count({ where: { id: w.r1.id } })).toBe(0);
     expect(await prismaOwner.projectRecord.count()).toBe(0);
     // the project side is unchanged: a project with records is not deletable

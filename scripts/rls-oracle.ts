@@ -811,6 +811,96 @@ async function probeUser(
   counters.users++;
 }
 
+// ---------- soft delete: deactivate / restore ----------
+/**
+ * Soft delete flips `status` (LIT-23). For random (actor, record, observer) triples: the actor's
+ * deactivate lands exactly when the oracle says the actor may write the record; while INACTIVE
+ * the observer's lit_app still sees it exactly as before (status never changes visibility) and
+ * the observer's gateway does not; the actor's restore lands and the gateway sees it again.
+ * Restoring a record that is already INACTIVE needs write too. Every probe is rolled back.
+ */
+async function softDeleteStep(
+  c: pg.Client,
+  w: World,
+  oracle: (u: string) => Expected,
+  rng: Rng,
+): Promise<string> {
+  const users = w.users.map((u) => u.id);
+  if (!users.length || !w.records.length) return 'soft delete: no data';
+  let landed = 0;
+  let refusedN = 0;
+  const sees = async (role: string, uid: string, rid: string) => {
+    await c.query('reset role');
+    await setActor(c, role, uid);
+    const r = await c.query('select id from lit_record where id = $1', [rid]);
+    return r.rowCount === 1;
+  };
+  const flip = async (uid: string, rid: string, to: 'ACTIVE' | 'INACTIVE') => {
+    await c.query('reset role');
+    await setActor(c, 'lit_app', uid);
+    await c.query('savepoint flip');
+    try {
+      const r = await c.query(`update lit_record set status = $2 where id = $1 returning id`, [
+        rid,
+        to,
+      ]);
+      await c.query('release savepoint flip');
+      return r.rowCount === 1;
+    } catch {
+      await c.query('rollback to savepoint flip');
+      await c.query('release savepoint flip');
+      return false; // a policy refusal (WITH CHECK) counts as not landed
+    }
+  };
+  for (let i = 0; i < 8; i++) {
+    const actor = pick(rng, users);
+    const ea = oracle(actor);
+    const writable = [...ea.recWritable];
+    // half the probes on a record the actor may write (allows), half random (mostly denials)
+    const rid = i % 2 === 0 && writable.length ? pick(rng, writable) : pick(rng, w.records).id;
+    const observer = pick(rng, users);
+    const eo = oracle(observer);
+    const L = (what: string) => `soft delete: ${what} [actor ${actor}, observer ${observer}]`;
+    await savepoint(c, async () => {
+      const off = await flip(actor, rid, 'INACTIVE');
+      expect(L('deactivate lands iff writable'), off === ea.recWritable.has(rid), `landed ${off}`);
+      if (off) landed++;
+      else refusedN++;
+      if (!off) return;
+      expect(
+        L('INACTIVE record readable as before (lit_app)'),
+        (await sees('lit_app', observer, rid)) === eo.recVisible.has(rid),
+      );
+      expect(L('INACTIVE record hidden from gateway'), !(await sees('lit_gateway', observer, rid)));
+      const on = await flip(actor, rid, 'ACTIVE');
+      expect(L('restore lands for the writer'), on);
+      expect(
+        L('restored record back on the gateway'),
+        (await sees('lit_gateway', observer, rid)) === eo.recVisible.has(rid),
+      );
+    });
+    await c.query('reset role');
+  }
+  // restore of a record that is INACTIVE in the overlay: lands iff writable
+  const inactive = w.records.filter((r) => r.status !== 'ACTIVE');
+  for (let i = 0; i < 4 && inactive.length; i++) {
+    const actor = pick(rng, users);
+    const rid = pick(rng, inactive).id;
+    await savepoint(c, async () => {
+      const on = await flip(actor, rid, 'ACTIVE');
+      expect(
+        `soft delete: restore lands iff writable [actor ${actor}, record ${rid}]`,
+        on === oracle(actor).recWritable.has(rid),
+        `landed ${on}`,
+      );
+      if (on) landed++;
+      else refusedN++;
+    });
+    await c.query('reset role');
+  }
+  return `soft delete ${landed} landed, ${refusedN} refused`;
+}
+
 // ---------- negative checks ----------
 async function negativeChecks(c: pg.Client, w: World, oracle: (u: string) => Expected, rng: Rng) {
   const exps = w.users.map((u) => oracle(u.id));
@@ -2376,11 +2466,12 @@ async function runMode(
       for (const u of [...w.users.map((x) => x.id), ''])
         await probeUser(c, w, oracle(u), rng, counters);
       await negativeChecks(c, w, oracle, rng);
+      const soft = await softDeleteStep(c, w, oracle, rng);
       const tHist = Date.now();
       const hist = await historyPhase(c, w, seed);
       const histMs = Date.now() - tHist;
       log(
-        `[${mode}] seed ${seed}: ${w.users.length} users (${w.users.filter((x) => x.isAdmin).length} admin, ${w.users.filter((x) => x.status !== 'ACTIVE').length} inactive), ${w.grants.length} grants, ${w.groupIds.length} groups, mismatches ${failures - failBefore}; history: ${hist} (${(histMs / 1000).toFixed(1)}s)`,
+        `[${mode}] seed ${seed}: ${w.users.length} users (${w.users.filter((x) => x.isAdmin).length} admin, ${w.users.filter((x) => x.status !== 'ACTIVE').length} inactive), ${w.grants.length} grants, ${w.groupIds.length} groups, mismatches ${failures - failBefore}; ${soft}; history: ${hist} (${(histMs / 1000).toFixed(1)}s)`,
       );
     } finally {
       await c.query('rollback');

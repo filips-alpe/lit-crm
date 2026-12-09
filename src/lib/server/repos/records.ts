@@ -492,6 +492,54 @@ export async function updateRecord(
   input: UpdateRecordInput,
   options: UpdateRecordOptions = {},
 ) {
+  return writeRecord(id, input, options);
+}
+
+/** Soft delete (LIT-23): set the record INACTIVE. Goes through the same write path as an edit,
+ *  so it needs WRITE, is version-guarded when `expectedVersion` is given, and its history row is
+ *  an UPDATE whose `changed` contains `status`. Readers keep seeing it; the gateway does not. */
+export async function deactivateRecord(id: string, options: { expectedVersion?: string } = {}) {
+  return writeRecord(id, {}, options, 'INACTIVE');
+}
+
+/** Undo {@link deactivateRecord}: set the record ACTIVE again (same checks). */
+export async function restoreRecord(id: string, options: { expectedVersion?: string } = {}) {
+  return writeRecord(id, {}, options, 'ACTIVE');
+}
+
+/** Thrown by {@link purgeRecord} for a record that is still ACTIVE: deactivate it first. */
+export class RecordNotInactiveError extends Error {
+  constructor(readonly id: string) {
+    super(`Record ${id} is active: deactivate it before purging`);
+    this.name = 'RecordNotInactiveError';
+  }
+}
+
+/** Hard-delete an INACTIVE record; its project links and mentions cascade. Whoever may write the
+ *  record may purge it (the delete policy is the write set); anyone else gets
+ *  {@link ForbiddenError}. An ACTIVE record is refused with {@link RecordNotInactiveError}, also
+ *  when it is restored between the check and the delete. */
+export async function purgeRecord(id: string): Promise<void> {
+  const row = await prisma.record.findUnique({ where: { id }, select: { status: true } });
+  if (row?.status === 'ACTIVE') throw new RecordNotInactiveError(id);
+  try {
+    await prisma.record.delete({ where: { id, status: 'INACTIVE' } });
+  } catch (e) {
+    if (row && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+      const now = await prisma.record.findUnique({ where: { id }, select: { status: true } });
+      if (now?.status === 'ACTIVE') throw new RecordNotInactiveError(id);
+    }
+    if (asForbidden(e)) throw new ForbiddenError();
+    throw e;
+  }
+}
+
+async function writeRecord(
+  id: string,
+  input: UpdateRecordInput,
+  options: UpdateRecordOptions,
+  status?: 'ACTIVE' | 'INACTIVE',
+) {
   const access = (await recordAccess([id])).get(id);
   if (!access?.canWrite) {
     // A record the editor can no longer see is gone as far as they can tell: report that as a
@@ -514,6 +562,8 @@ export async function updateRecord(
     ...(assigneeId !== undefined ? { assigneeId } : {}),
     ...(recordId !== undefined ? { recordId } : {}),
     ...writableColumns(rest),
+    // Status is never client input (not a registry column); only deactivate/restore set it.
+    ...(status ? { status } : {}),
   };
   let updated;
   try {
@@ -666,15 +716,4 @@ async function updateGuarded(
     current: row ? await mergeView(row) : null,
     lastEditor: row ? await lastEditorOf(id) : null,
   });
-}
-
-/** Hard-delete a record; its project links cascade. Whoever may write the record may delete
- *  it (the delete policy is the write set); anyone else gets {@link ForbiddenError}. */
-export async function deleteRecord(id: string): Promise<void> {
-  try {
-    await prisma.record.delete({ where: { id } });
-  } catch (e) {
-    if (asForbidden(e)) throw new ForbiddenError();
-    throw e;
-  }
 }

@@ -8,7 +8,7 @@ import {
   getRecordById,
   listCorrespondenceMap,
   updateRecord,
-  deleteRecord,
+  deactivateRecord,
   validateRecordRelations,
   type UpdateRecordInput,
 } from '$lib/server/repos/records';
@@ -191,10 +191,11 @@ export const actions: Actions = {
     return message(await editForm(fresh, layout), { saved: true });
   },
 
+  // Delete on a record soft-deletes it (LIT-23): it goes INACTIVE and can be restored or purged.
   delete: async (event) => {
     requireUser(event);
     try {
-      await deleteRecord(event.params.id);
+      await deactivateRecord(event.params.id);
     } catch (err) {
       if (err instanceof ForbiddenError) error(403, m.best_slimy_barbel_peek());
       throw err;
