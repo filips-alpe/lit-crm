@@ -32,6 +32,8 @@ export interface RecordListFilters {
   projectIds: string[];
   creatorId: string | null;
   assigneeId: string | null;
+  /** Only records with a scheduled `start` (LIT-28 reminders). */
+  scheduled: boolean;
   /** Case-insensitive "contains" per text column (keys from {@link TEXT_FILTER_COLUMNS}). */
   text: Record<string, string>;
   amounts: Partial<Record<AmountColumn, AmountRange>>;
@@ -140,6 +142,7 @@ export function parseRecordListQuery(url: URL): RecordListQuery {
     projectIds: parseIds(p.getAll('project')),
     creatorId: parseId(p.get('creator')),
     assigneeId: parseId(p.get('assignee')),
+    scheduled: p.get('scheduled') === '1',
     text,
     amounts,
   };
@@ -187,6 +190,7 @@ export function recordListParams(query: RecordListQuery): URLSearchParams {
   for (const id of query.projectIds) params.append('project', id);
   if (query.creatorId) params.set('creator', query.creatorId);
   if (query.assigneeId) params.set('assignee', query.assigneeId);
+  if (query.scheduled) params.set('scheduled', '1');
   for (const col of TEXT_FILTER_COLUMNS) {
     const value = query.text[col];
     if (value) params.set(TEXT_PARAM_PREFIX + col, value);

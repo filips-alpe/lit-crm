@@ -51,6 +51,7 @@ export function activePanelFilters(filters: RecordListFilters): number {
     (filters.projectIds.length > 0 ? 1 : 0) +
     (filters.creatorId ? 1 : 0) +
     (filters.assigneeId ? 1 : 0) +
+    (filters.scheduled ? 1 : 0) +
     Object.keys(filters.text).length +
     Object.keys(filters.amounts).length
   );

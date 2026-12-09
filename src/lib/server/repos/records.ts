@@ -281,6 +281,41 @@ export async function listRecordTotals(
   };
 }
 
+/** One entry of the reminders strip: the earliest pending reminder of an assignee. */
+export interface ReminderEntry {
+  /** The assignee's user id; `null` is the "All" entry (every assignee, assigned or not). */
+  assigneeId: string | null;
+  /** The earliest `start` among that assignee's pending reminders. */
+  start: Date;
+  /** How many pending reminders the entry stands for. */
+  count: number;
+}
+
+/** The reminders strip (LIT-28): for each assignee the earliest pending reminder (a record
+ *  with `start` set, ACTIVE, of a non-system type), plus an "All" entry first
+ *  (`assigneeId: null`). One SQL query under the session's RLS, so records the acting user
+ *  cannot read (including owned ones) never count. Entries are ordered earliest first, so
+ *  overdue ones lead. */
+export async function listReminders(): Promise<ReminderEntry[]> {
+  const rows = await prisma.$queryRaw<
+    { assigneeId: string | null; start: Date; count: bigint; grouping: number }[]
+  >`SELECT r."assigneeId", MIN(r."start") AS "start", COUNT(*) AS "count",
+           GROUPING(r."assigneeId") AS "grouping"
+    FROM "lit_record" r JOIN "lit_type" t ON t."id" = r."typeId"
+    WHERE r."status" = 'ACTIVE' AND r."start" IS NOT NULL AND NOT t."system"
+    GROUP BY GROUPING SETS ((r."assigneeId"), ())
+    ORDER BY "grouping" DESC, MIN(r."start") ASC, r."assigneeId" COLLATE "C" ASC`;
+  // Unassigned reminders only count towards "All" (no assignee entry); no reminders at all
+  // still yields the empty grand-total row, which is dropped.
+  return rows
+    .filter((r) => r.start !== null && (r.grouping === 1 || r.assigneeId !== null))
+    .map((r) => ({
+      assigneeId: r.grouping === 1 ? null : r.assigneeId,
+      start: r.start,
+      count: Number(r.count),
+    }));
+}
+
 /** The records just before and after `id` in the list `options` describes (same
  *  WHERE and order as {@link listRecords}); `null` at either end, or both when the
  *  record is not readable. */

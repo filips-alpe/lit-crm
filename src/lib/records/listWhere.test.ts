@@ -103,6 +103,14 @@ describe('recordListWhere', () => {
     ]);
   });
 
+  it('scheduled keeps only records with a start', () => {
+    const where = recordListWhere({ includeDeleted: true, scheduled: true }, ctx());
+    expect(and(where)).toContainEqual({ start: { not: null } });
+    expect(and(recordListWhere({ includeDeleted: true }, ctx()))).not.toContainEqual({
+      start: { not: null },
+    });
+  });
+
   it('matches the correspondent in each type’s own recipient column, or nothing', () => {
     const match = { contains: 'hume', mode: 'insensitive' };
     const where = recordListWhere(

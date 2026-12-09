@@ -24,6 +24,7 @@ const DEFAULTS: RecordListQuery = {
   projectIds: [],
   creatorId: null,
   assigneeId: null,
+  scheduled: false,
   text: {},
   amounts: {},
 };
@@ -99,6 +100,7 @@ describe('recordListParams / listRecordsOptions', () => {
       projectIds: ['p1', 'p2'],
       creatorId: 'u1',
       assigneeId: 'u2',
+      scheduled: true,
       text: { note: 'treaty', footNote: 'copy' },
       amounts: {
         sum: { min: 5, max: 5 },
@@ -108,6 +110,12 @@ describe('recordListParams / listRecordsOptions', () => {
     };
     const url = new URL(`http://x/data/records?${recordListParams(query)}`);
     expect(parseRecordListQuery(url)).toEqual(query);
+  });
+
+  it('reads scheduled=1 only', () => {
+    expect(parseRecordListQuery(new URL('http://x/data?scheduled=1')).scheduled).toBe(true);
+    expect(parseRecordListQuery(new URL('http://x/data?scheduled=0')).scheduled).toBe(false);
+    expect(parseRecordListQuery(new URL('http://x/data')).scheduled).toBe(false);
   });
 
   it('omits default filters', () => {

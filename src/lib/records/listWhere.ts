@@ -102,6 +102,7 @@ export function recordListWhere(
   }
   if (filters.creatorId) and.push({ creatorId: filters.creatorId });
   if (filters.assigneeId) and.push({ assigneeId: filters.assigneeId });
+  if (filters.scheduled) and.push({ start: { not: null } });
 
   const correspondent = filters.correspondent?.trim();
   if (correspondent) {
