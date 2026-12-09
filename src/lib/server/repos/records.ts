@@ -235,6 +235,47 @@ export async function listRecords(options: ListRecordsOptions = {}) {
   return { rows: await withAccess(rows), total, page, pageSize };
 }
 
+/** How many records `options` matches (all pages), under the list's own WHERE. */
+export async function countRecords(options: ListRecordsOptions = {}): Promise<number> {
+  return prisma.record.count({ where: await buildRecordWhere(options) });
+}
+
+/** The distinct type ids of the records `options` matches. */
+export async function listRecordTypeIds(options: ListRecordsOptions = {}): Promise<string[]> {
+  const rows = await prisma.record.findMany({
+    where: await buildRecordWhere(options),
+    distinct: ['typeId'],
+    select: { typeId: true },
+  });
+  return rows.map((r) => r.typeId);
+}
+
+/** Every record `options` matches, in list order, read in keyset pages of `batchSize`
+ *  through the scoped client (RLS and the owner rule apply as in the list), amounts
+ *  merged through the amounts door. Yields one page at a time: nothing holds the whole
+ *  set (LIT-27 export; LIT-17 can reuse it). `page`/`pageSize` in `options` are ignored. */
+export async function* streamRecords(options: ListRecordsOptions = {}, batchSize = 500) {
+  const where = await buildRecordWhere(options);
+  const sortBy = options.sortBy ?? 'createdAt';
+  const dir = options.sortDir ?? 'desc';
+  const orderBy = recordOrderBy(sortBy, dir);
+  const page = (after: { id: string; createdAt: Date; date: Date | null } | null) =>
+    prisma.record.findMany({
+      where: after ? { AND: [where, keysetBeyond(after, sortBy, dir, true)] } : where,
+      orderBy,
+      take: batchSize,
+      include: recordInclude,
+    });
+  let last: { id: string; createdAt: Date; date: Date | null } | null = null;
+  for (;;) {
+    const rows = await page(last);
+    if (rows.length === 0) return;
+    yield await withAccess(rows);
+    if (rows.length < batchSize) return;
+    last = rows[rows.length - 1];
+  }
+}
+
 /** Count and amount totals of the whole filtered list (LIT-22). */
 export type RecordListTotals = {
   /** Every record the list's WHERE matches (all pages). */
