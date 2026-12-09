@@ -1,10 +1,10 @@
 ---
 id: LIT-23
 title: 'Record soft delete, restore and purge (itcrm three-state delete)'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-11-20 15:54'
+updated_date: '2026-12-09 12:00'
 labels:
   - itcrm
   - records
@@ -30,15 +30,19 @@ Add the soft-delete path as a record capability: deactivate, restore, then purge
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Deactivate and Restore actions on the record page and list rows for users with WRITE; Delete on an ACTIVE record deactivates instead of destroying
-- [ ] #2 A deactivated record is hidden from the default list and shown with a deleted style when 'show deleted' is on; its detail page says it is deleted and offers Restore and Purge
-- [ ] #3 Purge (hard delete) is offered only for INACTIVE records and keeps the current cascade of project links and mentions
-- [ ] #4 The status change appears in the record history panel with a readable label (deleted / restored)
-- [ ] #5 RLS behaviour unchanged for the gateway (ACTIVE only); the exact oracle (scripts/rls-oracle.ts) still passes, including a deactivate/restore step
-- [ ] #6 Server, component and e2e tests; the existing hard-delete tests are updated
+- [x] #2 A deactivated record is hidden from the default list and shown with a deleted style when 'show deleted' is on; its detail page says it is deleted and offers Restore and Purge
+- [x] #3 Purge (hard delete) is offered only for INACTIVE records and keeps the current cascade of project links and mentions
+- [x] #4 The status change appears in the record history panel with a readable label (deleted / restored)
+- [x] #5 RLS behaviour unchanged for the gateway (ACTIVE only); the exact oracle (scripts/rls-oracle.ts) still passes, including a deactivate/restore step
+- [x] #6 Server, component and e2e tests; the existing hard-delete tests are updated
 <!-- AC:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there, ids collide with main's LIT-7..LIT-16) holds one-paragraph itcrm-as-extension tickets; its LIT-13 (soft delete and Changes) covers the same ground. If that branch is revived, renumber its tickets and fold them into this one. This ticket takes the 'type capability' route (core capability, no itcrm-specific extension).
+
+Built on branch `soft-delete` (BATON sessions 4 to 6): repo `deactivateRecord` / `restoreRecord` / `purgeRecord` (`deleteRecord` is gone), record page actions `delete` (deactivates) / `restore` / `purge`, deleted banner with Restore and an in-page Purge confirm, faded list rows under "show deleted", history labels "deleted the record" / "restored the record" (en/lv), rls-oracle soft-delete probes. e2e `e2e/record-soft-delete.e2e.ts` covers deactivate, the default list hiding it, "show deleted" listing it faded, banner, history labels, restore, purge cancel and confirm, and the project-link cascade.
+
+Left open (#1): list rows have no Deactivate / Restore buttons; the actions exist only on the record page. Rows only get the deleted style. Adding row actions is the remaining work before Done.
 <!-- SECTION:NOTES:END -->
