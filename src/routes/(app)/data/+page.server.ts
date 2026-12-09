@@ -1,7 +1,8 @@
 import type { Actions, PageServerLoad } from './$types';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { listRecords, listRecordTotals } from '$lib/server/repos/records';
-import { getTypeById, listTypes } from '$lib/server/repos/types';
+import { listTypes } from '$lib/server/repos/types';
+import { resolveListTypes } from '$lib/server/recordListTypes';
 import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
 import { listProjectOptions } from '$lib/server/repos/projects';
 import { HANDED_TO_PARAM } from '$lib/records/handOff';
@@ -22,8 +23,6 @@ export const load: PageServerLoad = async (event) => {
   const { url } = event;
   const query = parseRecordListQuery(url);
   const { includeDeleted, sort, sortBy, correspondent } = query;
-  // The type tab: exactly one type filter names a tab (several come from the filter panel).
-  const typeId = query.typeIds.length === 1 ? query.typeIds[0] : null;
   const rawView = url.searchParams.get('view');
   const view = rawView === 'grid' || rawView === 'table' ? rawView : 'list';
 
@@ -33,24 +32,29 @@ export const load: PageServerLoad = async (event) => {
   // People named by the creator/assignee filters stay selectable even if inactive.
   const filterUserIds = [query.creatorId, query.assigneeId].filter((id): id is string => !!id);
 
-  const [typeRow, allTypes, handedToUsers, projectOptions, activeUsers, filterUsers, saved] =
-    await Promise.all([
-      typeId ? getTypeById(typeId) : Promise.resolve(null),
-      listTypes(),
-      handedToId ? resolveUserOptions([handedToId]) : Promise.resolve([]),
-      listProjectOptions(),
-      searchUserOptions({ limit: FILTER_USER_LIMIT }),
-      resolveUserOptions(filterUserIds),
-      readableSavedFilters(),
-    ]);
+  const [
+    { typeRow, typeIds },
+    allTypes,
+    handedToUsers,
+    projectOptions,
+    activeUsers,
+    filterUsers,
+    saved,
+  ] = await Promise.all([
+    resolveListTypes(query),
+    listTypes(),
+    handedToId ? resolveUserOptions([handedToId]) : Promise.resolve([]),
+    listProjectOptions(),
+    searchUserOptions({ limit: FILTER_USER_LIMIT }),
+    resolveUserOptions(filterUserIds),
+    readableSavedFilters(),
+  ]);
   const userOptions = [
     ...activeUsers,
     ...filterUsers.filter((u) => !activeUsers.some((a) => a.id === u.id)),
   ];
   const handedTo = handedToId ? { name: handedToUsers[0]?.name ?? null } : null;
 
-  // An unknown single type id shows every type, as before; several ids filter as given.
-  const typeIds = typeId ? (typeRow ? [typeRow.id] : []) : query.typeIds;
   const options = listRecordsOptions(query, typeIds);
   // Totals cover every matching record (all pages), from the list's own WHERE (LIT-22).
   const [result, totals] = await Promise.all([listRecords(options), listRecordTotals(options)]);

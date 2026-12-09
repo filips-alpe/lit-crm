@@ -35,6 +35,20 @@ describe('/data/records', () => {
     expect(body.rows).toHaveLength(2);
   });
 
+  it('filters types like /data: a single unknown type id lists every type', async () => {
+    const user = await makeUser();
+    const a = await addType({ code: 'API3' });
+    const b = await addType({ code: 'API4' });
+    await createRecord({ typeId: a.id, note: 'a' });
+    await createRecord({ typeId: b.id, note: 'b' });
+
+    const total = async (qs: string) =>
+      ((await (await GET(event(`/data/records?${qs}`, user))).json()) as { total: number }).total;
+    expect(await total('type=no-such-type')).toBe(2);
+    expect(await total(`type=${a.id}`)).toBe(1);
+    expect(await total(`type=${a.id}&type=${b.id}`)).toBe(2);
+  });
+
   it('treats a malformed page param as page 1 instead of failing', async () => {
     const user = await makeUser();
     const type = await addType({ code: 'API2' });

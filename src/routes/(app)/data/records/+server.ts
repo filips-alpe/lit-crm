@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { listRecords } from '$lib/server/repos/records';
+import { resolveListTypes } from '$lib/server/recordListTypes';
 import {
   listRecordsOptions,
   parseRecordListQuery,
@@ -10,7 +11,9 @@ import {
 export const GET: RequestHandler = async (event) => {
   // A JSON endpoint: answer 401 rather than redirecting a fetch to the login page.
   if (!event.locals.user) return json({ error: 'unauthorized' }, { status: 401 });
-  const result = await listRecords(listRecordsOptions(parseRecordListQuery(event.url)));
+  const query = parseRecordListQuery(event.url);
+  const { typeIds } = await resolveListTypes(query);
+  const result = await listRecords(listRecordsOptions(query, typeIds));
 
   const rows = projectRecordRows(result.rows);
 

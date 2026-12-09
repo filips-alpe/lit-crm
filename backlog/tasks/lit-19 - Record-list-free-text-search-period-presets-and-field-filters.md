@@ -4,7 +4,7 @@ title: 'Record list: free-text search, period presets and field filters'
 status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-12-09 17:07'
+updated_date: '2026-12-09 17:53'
 labels:
   - itcrm
   - list
@@ -46,4 +46,6 @@ Type capability angle: a type's layout decides which columns are searchable and 
 Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there, ids collide with main's LIT-7..LIT-16) holds one-paragraph itcrm-as-extension tickets; its LIT-10 (Data list, filters, Excel export) covers the same ground. If that branch is revived, renumber its tickets and fold them into this one. This ticket takes the 'type capability' route (core capability, no itcrm-specific extension).
 
 Step 14: e2e/record-filters.e2e.ts (10 cases, ported from itcrm filters.spec.ts): search (case-insensitive, every word; note/person/project code/type code), period presets on record date and on createdAt via the basis toggle, field filters id, types (multi), project, creator, assignee, text-contains (note), exact sum and hours/total ranges, empty result, combined search+period+type+assignee. 44/44 passed with --repeat-each=4 on a throwaway postgres:17 (5441). AC #4 by records.list.rls.test.ts (step 12), AC #5 by step 11.
+
+Step 20 review (2026-12-09): the shared WHERE now also covers the type filter of the /data/records scroll endpoint (resolveListTypes: a single unknown type id lists every type on every page, as on /data; it used to return nothing after page 1). Open, recorded not fixed: (1) getRecordNeighbors follows the list's WHERE and order and is server-tested, but no page uses it yet: the record detail page only shows the correspondence thread, and list links do not carry the list query; wiring list prev/next into /data/[id] is follow-up work. (2) Amount filters and totals pass the matched ids as an array to the next query (fine at current volumes, revisit for very large lists). (3) An inactive project named by project= is not offered as a panel checkbox, so re-applying the panel drops it; the creator/assignee selects cap at 500 users.
 <!-- SECTION:NOTES:END -->

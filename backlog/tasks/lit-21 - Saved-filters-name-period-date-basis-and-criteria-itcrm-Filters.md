@@ -4,7 +4,7 @@ title: 'Saved filters: name, period, date basis and criteria (itcrm Filters)'
 status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-12-09 17:50'
+updated_date: '2026-12-09 17:53'
 labels:
   - itcrm
   - list
@@ -36,3 +36,9 @@ Implement them as records of a built-in `saved-filter` type, not a new table: th
 - [x] #4 A saved filter whose project, user or type no longer exists or is unreadable degrades to an 'unknown' label instead of erroring
 - [x] #5 Server tests including RLS; e2e: save, apply, edit, delete/restore, a second user cannot see a private filter
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Step 20 review (2026-12-09): open, recorded not fixed: admins can still edit or deactivate the built-in saved-filter type on /types (no guard for system types); doing so makes saving show 'Saved filters are unavailable'. A record id in a saved filter is shown as the raw id.
+<!-- SECTION:NOTES:END -->
