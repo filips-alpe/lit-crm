@@ -169,6 +169,25 @@ describe('links, mentions, history', () => {
       expect(page.entries).toEqual([]);
     }
   });
+
+  it('the admin cannot redact its history; it answers like an id without history', async () => {
+    await runAs(w.bob.id, () => updateRecord(ro.id, { title: 'RO2' }));
+    const redact = (id: string) =>
+      runAs(w.admin.id, () => prisma.$executeRaw`SELECT lit_history_redact(${id}, ARRAY['title'])`);
+    await expect(redact(ro.id)).rejects.toThrow(/no history for record/);
+    await expect(redact('no-such-record')).rejects.toThrow(/no history for record/);
+    const rows = await prismaOwner.history.findMany({
+      where: { tableName: 'lit_record', entityId: ro.id },
+    });
+    expect(rows.some((h) => h.action === 'REDACT')).toBe(false);
+    // once purged, the last known owner still keeps it
+    await runAs(w.bob.id, () => deactivateRecord(ro.id));
+    await runAs(w.bob.id, () => purgeRecord(ro.id));
+    await expect(redact(ro.id)).rejects.toThrow(/no history for record/);
+    // an unowned record with history is still redactable by the admin
+    await runAs(w.alice.id, () => updateRecord(w.r1.id, { title: 'secret' }));
+    await expect(redact(w.r1.id)).resolves.toBe(1);
+  });
 });
 
 describe('hand-off', () => {

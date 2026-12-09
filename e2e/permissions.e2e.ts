@@ -121,6 +121,8 @@ test.describe('the admin screen', () => {
 
     // a grant to the group: scope type "note", write
     await page.goto('/admin/grants');
+    // the target select appears through a bound $state: wait for hydration before choosing it
+    await page.waitForLoadState('networkidle');
     const form = page.locator('#GrantCreate');
     await form.locator('select[name="targetKind"]').selectOption('group');
     await form.locator('select[name="target_group"]').selectOption({ label: name });

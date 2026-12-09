@@ -1,10 +1,10 @@
 ---
 id: LIT-25
 title: 'Owner and footNote record columns, required project'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-12-09 16:30'
+updated_date: '2026-12-09 16:38'
 labels:
   - itcrm
   - types
@@ -49,7 +49,7 @@ Every schema change respects the README rules: `GRANT SELECT (col) ON lit_record
 - [x] #5 Anyone who can write a record may set `ownerId` to any user; the save succeeds even when the writer can no longer see the record, and the writer is redirected to the list with a "handed to <name>" notice
 - [x] #6 Owner and footNote are shown in the list, card and detail; history resolves `ownerId` to a user (LIT-18 refs) and labels both columns
 - [x] #7 A layout option `projects: optional | required | exactlyOne` (default optional, existing types unchanged) is editable in the type builder; the record form and server action enforce it with a field-level error
-- [ ] #8 Existing types, the Franklin/Jefferson seeds and the extension renderers keep working; the rls-oracle (scripts/rls-oracle.ts) has an owner step and passes
+- [x] #8 Existing types, the Franklin/Jefferson seeds and the extension renderers keep working; the rls-oracle (scripts/rls-oracle.ts) has an owner step and passes
 - [x] #9 Unit, server (RLS) and Playwright tests (hand-off between two users, owner-only visibility including admin, required project); README 'How it works' updated for owner visibility; LIT-35 notes that mapping IDPerson to `ownerId` would hide those records from everyone but that person
 <!-- AC:END -->
 
@@ -57,4 +57,6 @@ Every schema change respects the README rules: `GRANT SELECT (col) ON lit_record
 
 <!-- SECTION:NOTES:BEGIN -->
 Step 9 (2026-12-09): e2e/record-owner.e2e.ts (admin hands a new record to bob: notice, admin creator gets 404 and no list row, bob opens, history names Bob, bob edits footNote; a bob-owned record hidden from admin/creator/assignee with project counts 0 vs 1; required project refused with a field error then saved). README 'How it works' covers owner visibility and the required-project rule; LIT-35 notes the IDPerson -> ownerId risk. Franklin/Jefferson seeds load on a fresh migrated DB (17 users, 26457 records). AC #8 left open: the seeds extension is not installed in this checkout, so its renderers were not exercised (oracle owner step passed in step 6).
+
+Step 10 review (2026-12-09): AC #8 extension renderers checked: lit-crm-seeds (at SEEDS_REF 85d7a5b) installed with `bun run ext install ... --path extension` in a scratch detached worktree: `bun run check` 0 errors, its 44 test files / 270 tests pass (SEEDS_DIR set); seeds load (step 9) and the rls-oracle passes (step 6, rerun in step 10). Review fix: `lit_history_redact` (admin only, no app route) ignored the owner rule; migration 20261209140000_redact_owned_record makes a record owned by someone else (or its last known owner after purge) answer like an id without history; DB test and an oracle probe added. Recorded, not changed: `lit_record_owned_by_others()` is executable by lit_app (the restrictive link/mention policies need it), so raw SQL as lit_app could list ids of records owned by others; no app path exposes it.
 <!-- SECTION:NOTES:END -->

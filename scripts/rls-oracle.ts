@@ -2638,6 +2638,19 @@ async function ownerStep(
           else if (before !== target)
             expect(L('history shows the hand-off to the new owner'), rows >= 1, `rows ${rows}`);
         }
+        // an admin may redact the record's history only as its owner (it has history now when
+        // the hand-off changed the owner)
+        if (before !== target)
+          for (const admin of w2.users.filter((u) => u.isAdmin && isActive(u.id)).slice(0, 2)) {
+            await c.query('reset role');
+            await setActor(c, 'lit_app', admin.id);
+            const r = await tryRun(c, `select lit_history_redact($1, array['title'])`, [rid]);
+            expect(
+              L(`admin ${admin.id} redacts only as the owner`),
+              r.ok === (admin.id === target),
+              JSON.stringify(r),
+            );
+          }
       });
       // a caller who cannot write the record, and the gateway, are refused
       await savepoint(c, async () => {
