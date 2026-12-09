@@ -7,9 +7,21 @@
   import { untrack } from 'svelte';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
-  import type { PageData } from './$types';
+  import { enhance as enhanceForm } from '$app/forms';
+  import type { ActionData, PageData } from './$types';
 
-  let { data }: { data: PageData } = $props();
+  let { data, form: actionData }: { data: PageData; form: ActionData } = $props();
+
+  // The name/phone form (LIT-24): a refused submit shows what was typed and the field errors.
+  const profileResult = $derived(actionData && 'profile' in actionData ? actionData.profile : null);
+  const profileValues = $derived(
+    profileResult && 'values' in profileResult && profileResult.values
+      ? profileResult.values
+      : data.profile,
+  );
+  const profileErrors = $derived<{ name?: string; phone?: string }>(
+    profileResult && 'errors' in profileResult && profileResult.errors ? profileResult.errors : {},
+  );
 
   const form = superForm(
     untrack(() => data.form),
@@ -75,7 +87,60 @@
     <h1 class="text-2xl font-semibold">{m.tiny_due_hornet_trim()}</h1>
   </header>
 
-  <form method="POST" use:enhance>
+  <form
+    method="POST"
+    action="?/profile"
+    use:enhanceForm={() =>
+      async ({ update }) =>
+        update({ reset: false })}
+    class="mb-8 flex flex-wrap items-start gap-3"
+    aria-labelledby="profile-heading"
+  >
+    <h2 id="profile-heading" class="sr-only">{m.best_zippy_skate_buy()}</h2>
+    <div class="flex flex-col gap-1">
+      <label for="profile-name" class="text-sm font-medium text-base-content/70"
+        >{m.patient_left_nils_commend()}</label
+      >
+      <input
+        id="profile-name"
+        name="name"
+        type="text"
+        required
+        value={profileValues.name}
+        aria-invalid={profileErrors.name ? 'true' : undefined}
+        aria-describedby={profileErrors.name ? 'profile-name-error' : undefined}
+        class="input input-sm w-56"
+      />
+      {#if profileErrors.name}
+        <span id="profile-name-error" class="text-xs text-error">{profileErrors.name}</span>
+      {/if}
+    </div>
+    <div class="flex flex-col gap-1">
+      <label for="profile-phone" class="text-sm font-medium text-base-content/70"
+        >{m.still_lost_raven_treasure()}</label
+      >
+      <input
+        id="profile-phone"
+        name="phone"
+        type="tel"
+        value={profileValues.phone}
+        aria-invalid={profileErrors.phone ? 'true' : undefined}
+        aria-describedby={profileErrors.phone ? 'profile-phone-error' : undefined}
+        class="input input-sm w-56"
+      />
+      {#if profileErrors.phone}
+        <span id="profile-phone-error" class="text-xs text-error">{profileErrors.phone}</span>
+      {/if}
+    </div>
+    <button type="submit" class="btn mt-6 btn-sm btn-neutral">{m.lime_gross_mole_radiate()}</button>
+    {#if profileResult && 'error' in profileResult && profileResult.error}
+      <p role="alert" class="mt-6 text-sm text-error">{profileResult.error}</p>
+    {:else if profileResult && 'ok' in profileResult}
+      <p role="status" class="mt-6 text-sm text-success">{m.still_stale_puma_type()}</p>
+    {/if}
+  </form>
+
+  <form method="POST" action="?/appearance" use:enhance>
     <Fieldset {form} name="color" class="mb-8">
       <Legend class="mb-3 text-sm font-medium text-base-content/70">
         {m.bad_true_coyote_bless()}

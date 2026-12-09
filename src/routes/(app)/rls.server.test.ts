@@ -199,7 +199,16 @@ describe('admin-only routes', () => {
 
   it('refuses demoting the last admin with a form error', async () => {
     const res = await asUser(w.admin, () =>
-      adminUsers.save(ev('', w.admin, { id: w.admin.id, status: 'ACTIVE' })),
+      adminUsers.save(
+        ev('', w.admin, {
+          id: w.admin.id,
+          username: 'admin',
+          name: 'ADMIN',
+          phone: '',
+          color: '#3366ff',
+          status: 'ACTIVE',
+        }),
+      ),
     );
     expect(res).toMatchObject({ status: 409 });
     expect((await prismaOwner.user.findUniqueOrThrow({ where: { id: w.admin.id } })).isAdmin).toBe(

@@ -425,5 +425,16 @@
   "antsy_green_jannes_drip": "Deactivate {name}",
   "many_alert_osprey_cure": "Restore {name}",
   "tame_left_myna_rest": "This record changed since the list loaded. The list is refreshed; try again.",
-  "giant_any_termite_laugh": "Actions"
+  "giant_any_termite_laugh": "Actions",
+  "happy_trick_dove_nudge": "Username",
+  "patient_left_nils_commend": "Name",
+  "still_lost_raven_treasure": "Phone",
+  "noisy_maroon_alligator_commend": "New user",
+  "salty_bald_mantis_treasure": "Create user",
+  "pretty_nice_owl_mop": "This username is already taken",
+  "vexed_candid_chipmunk_boost": "A username cannot contain spaces",
+  "mean_sharp_scallop_approve": "Use a colour like #3366ff",
+  "hour_royal_oryx_pause": "Too long",
+  "warm_real_rooster_flop": "User created.",
+  "best_zippy_skate_buy": "Profile"
 }

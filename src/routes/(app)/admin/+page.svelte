@@ -1,18 +1,51 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
   import type { ActionData, PageData } from './$types';
   import * as m from '$lib/paraglide/messages.js';
+  import UserForm, { type UserFormField, type UserFormValues } from './UserForm.svelte';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  const blank: UserFormValues = {
+    username: '',
+    name: '',
+    phone: '',
+    color: '#3b82f6',
+    isAdmin: false,
+    status: 'ACTIVE',
+  };
+
+  /** The refused form's values and field errors belong to the form it came from. */
+  const mine = (id: string) => (form && form.id === id ? form : null);
+  const valuesFor = (id: string, fallback: UserFormValues): UserFormValues => {
+    const f = mine(id);
+    return f && 'values' in f && f.values ? f.values : fallback;
+  };
+  const errorsFor = (id: string): Partial<Record<UserFormField, string>> => {
+    const f = mine(id);
+    return f && 'errors' in f && f.errors ? f.errors : {};
+  };
 </script>
 
 {#if form?.error}
   <p role="alert" class="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{form.error}</p>
 {:else if form?.ok}
   <p role="status" class="mb-3 rounded bg-green-50 px-3 py-2 text-sm text-green-800">
-    {m.still_stale_puma_type()}
+    {form.created ? m.warm_real_rooster_flop() : m.still_stale_puma_type()}
   </p>
 {/if}
+
+<section class="mb-6" aria-labelledby="new-user-heading">
+  <h2 id="new-user-heading" class="mb-2 text-sm font-medium">
+    {m.noisy_maroon_alligator_commend()}
+  </h2>
+  <UserForm
+    action="?/create"
+    key="new"
+    values={valuesFor('new', blank)}
+    errors={errorsFor('new')}
+    submitLabel={m.salty_bald_mantis_treasure()}
+  />
+</section>
 
 <div class="overflow-x-auto">
   <table class="table" id="AdminUsers">
@@ -24,44 +57,30 @@
     </thead>
     <tbody>
       {#each data.users as user (user.id)}
-        <tr data-username={user.username}>
+        <tr data-username={user.username} data-status={user.status}>
           <td>
-            <div class="font-medium">{user.name}</div>
+            <div class="flex items-center gap-2">
+              <span
+                class="inline-block size-3 rounded-full"
+                style="background-color: {user.color}"
+                aria-hidden="true"
+              ></span>
+              <span class="font-medium">{user.name}</span>
+            </div>
             <div class="text-xs text-stone-500">{user.username}</div>
+            {#if user.status === 'INACTIVE'}
+              <div class="text-xs text-stone-500">{m.tangy_proof_bison_accept()}</div>
+            {/if}
           </td>
           <td>
-            <form
-              method="POST"
+            <UserForm
               action="?/save"
-              use:enhance
-              class="flex flex-wrap items-center gap-4"
-            >
-              <input type="hidden" name="id" value={user.id} />
-              <label class="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  name="isAdmin"
-                  class="checkbox checkbox-sm"
-                  checked={user.isAdmin}
-                />
-                {m.dizzy_lime_vole_skip()}
-              </label>
-              <select
-                name="status"
-                class="select w-auto select-sm"
-                aria-label={m.brave_agent_horse_achieve()}
-              >
-                <option value="ACTIVE" selected={user.status === 'ACTIVE'}
-                  >{m.sweet_full_fireant_fry()}</option
-                >
-                <option value="INACTIVE" selected={user.status === 'INACTIVE'}
-                  >{m.tangy_proof_bison_accept()}</option
-                >
-              </select>
-              <button type="submit" class="btn btn-sm btn-neutral"
-                >{m.lime_gross_mole_radiate()}</button
-              >
-            </form>
+              key={user.id}
+              id={user.id}
+              values={valuesFor(user.id, user)}
+              errors={errorsFor(user.id)}
+              submitLabel={m.lime_gross_mole_radiate()}
+            />
           </td>
         </tr>
       {/each}
