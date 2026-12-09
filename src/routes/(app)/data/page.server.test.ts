@@ -133,6 +133,22 @@ describe('/data load', () => {
     expect(data.total).toBe(27);
     expect(data.rows.length).toBe(2);
   });
+
+  it('returns totals for the whole filtered list, not the page', async () => {
+    const type = await addType({ code: 'D5' });
+    for (let i = 0; i < 27; i++) {
+      await createRecord({ typeId: type.id, note: `n${i}`, sum: 2, hours: 1 });
+    }
+    await createRecord({ typeId: type.id, note: 'big', sum: 100, total: 7 });
+    const data = (await load(event('/data?page=2'))) as {
+      totals: { count: number; sum: number; hours: number; total: number; partial: boolean };
+    };
+    expect(data.totals).toMatchObject({ count: 28, sum: 154, hours: 27, total: 7, partial: false });
+    const big = (await load(event('/data?sum.min=50'))) as {
+      totals: { count: number; sum: number };
+    };
+    expect(big.totals).toMatchObject({ count: 1, sum: 100 });
+  });
 });
 
 describe('/data load auth', () => {

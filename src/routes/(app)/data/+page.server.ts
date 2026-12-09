@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { requireUser } from '$lib/server/auth/requireUser';
-import { listRecords } from '$lib/server/repos/records';
+import { listRecords, listRecordTotals } from '$lib/server/repos/records';
 import { getTypeById, listTypes } from '$lib/server/repos/types';
 import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
 import { listProjectOptions } from '$lib/server/repos/projects';
@@ -46,7 +46,9 @@ export const load: PageServerLoad = async (event) => {
 
   // An unknown single type id shows every type, as before; several ids filter as given.
   const typeIds = typeId ? (typeRow ? [typeRow.id] : []) : query.typeIds;
-  const result = await listRecords(listRecordsOptions(query, typeIds));
+  const options = listRecordsOptions(query, typeIds);
+  // Totals cover every matching record (all pages), from the list's own WHERE (LIT-22).
+  const [result, totals] = await Promise.all([listRecords(options), listRecordTotals(options)]);
 
   const rows = projectRecordRows(result.rows);
 
@@ -66,6 +68,7 @@ export const load: PageServerLoad = async (event) => {
   return {
     ...result,
     rows,
+    totals,
     includeDeleted,
     view,
     sort,

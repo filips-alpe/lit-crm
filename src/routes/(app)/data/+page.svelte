@@ -9,6 +9,7 @@
   import RecordDetail from '$lib/components/RecordDetail.svelte';
   import TypeFilterTabs from './TypeFilterTabs.svelte';
   import RecordListFilters from './RecordListFilters.svelte';
+  import RecordListTotals from './RecordListTotals.svelte';
   import Modal from './Modal.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
@@ -234,7 +235,7 @@
 
   <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
     <span class="flex flex-wrap items-center gap-2">
-      <span>{m.any_fun_sloth_list({ total: data.total })}</span>
+      <RecordListTotals totals={data.totals} />
       {#if data.correspondentFilter}
         <!-- href is the current route with a modified query string, which resolve() can't express -->
         <!-- eslint-disable svelte/no-navigation-without-resolve -->

@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prismaOwner } from '$lib/prisma';
 import { runAs } from '$lib/server/db/context';
 import { makeWorld, type World } from '$lib/server/db/rls.testutil';
-import { getRecordNeighbors, listRecords, type ListRecordsOptions } from './records';
+import {
+  getRecordNeighbors,
+  listRecords,
+  listRecordTotals,
+  type ListRecordsOptions,
+} from './records';
 
 // LIT-19 list query against the database, under RLS (see makeWorld for the base world):
 //   memo   a second type whose layout writes `note` and `footNote` (text), never `title`
@@ -148,6 +153,98 @@ describe('amount filters', () => {
     expect(await ids(w.alice.id, { search: 'zebra', amounts: { hours: range(6, null) } })).toEqual(
       [],
     );
+  });
+});
+
+describe('totals (LIT-22)', () => {
+  const totals = (uid: string, options: ListRecordsOptions) =>
+    runAs(uid, () => listRecordTotals(options));
+
+  // An independent SUM: the raw columns, read as the owner, over the list's own rows
+  // whose amounts the user may see.
+  async function independent(uid: string, options: ListRecordsOptions) {
+    const rows = await runAs(
+      uid,
+      async () => (await listRecords({ ...options, page: 1, pageSize: 1000 })).rows,
+    );
+    const visible = rows.filter((r) => !r.amountsMasked).map((r) => r.id);
+    const [sums] = await prismaOwner.$queryRaw<
+      { sum: unknown; hours: unknown; total: unknown }[]
+    >`SELECT COALESCE(SUM("sum"), 0) AS "sum", COALESCE(SUM("hours"), 0) AS "hours",
+             COALESCE(SUM("total"), 0) AS "total"
+      FROM "lit_record" WHERE "id" = ANY(${visible}::text[])`;
+    return {
+      count: rows.length,
+      sum: Number(sums.sum),
+      hours: Number(sums.hours),
+      total: Number(sums.total),
+      masked: rows.length - visible.length,
+    };
+  }
+
+  it('equal an independent SUM over the whole filtered set, not one page', async () => {
+    for (const uid of [w.admin.id, w.alice.id, w.bob.id, w.dora.id]) {
+      for (const options of [{}, { search: 'zebra' }, { typeIds: [memo.id] }, { pageSize: 1 }]) {
+        const got = await totals(uid, options);
+        expect(got).toMatchObject(await independent(uid, options));
+        expect(got.partial).toBe(got.masked > 0);
+      }
+    }
+    // One page of one row, yet the totals count every match.
+    const t = await totals(w.alice.id, { pageSize: 1, page: 1 });
+    expect(t.count).toBeGreaterThan(1);
+  });
+
+  it('follow the filters', async () => {
+    expect(await totals(w.alice.id, { amounts: { sum: range(100, 100) } })).toEqual({
+      count: 1,
+      sum: 100,
+      hours: 2,
+      total: 120,
+      masked: 0,
+      partial: false,
+    });
+    expect(await totals(w.alice.id, { search: 'nowhere at all' })).toEqual({
+      count: 0,
+      sum: 0,
+      hours: 0,
+      total: 0,
+      masked: 0,
+      partial: false,
+    });
+    expect(await totals(w.admin.id, { typeIds: [memo.id] })).toMatchObject({
+      count: 2,
+      hours: 5,
+      sum: 0,
+    });
+  });
+
+  it('leave masked amounts out and flag the totals partial', async () => {
+    // dora reads R2 (sum 50, total 55) through a grant that hides its amounts.
+    expect(await totals(w.dora.id, {})).toEqual({
+      count: 1,
+      sum: 0,
+      hours: 0,
+      total: 0,
+      masked: 1,
+      partial: true,
+    });
+    // bob, the creator, sees them.
+    expect(await totals(w.bob.id, { search: 'r2' })).toMatchObject({
+      count: 1,
+      sum: 50,
+      total: 55,
+      partial: false,
+    });
+  });
+
+  it('never count an owned record for anyone but its owner', async () => {
+    // RO (sum 77) is owned by bob; alice created it.
+    for (const uid of [w.alice.id, w.admin.id, w.dora.id]) {
+      expect(await totals(uid, { search: 'secret' })).toMatchObject({ count: 0, sum: 0 });
+      expect(await totals(uid, { amounts: { sum: range(77, 77) } })).toMatchObject({ count: 0 });
+    }
+    expect(await totals(w.bob.id, { search: 'secret' })).toMatchObject({ count: 1, sum: 77 });
   });
 });
 

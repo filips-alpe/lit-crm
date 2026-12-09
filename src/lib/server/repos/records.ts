@@ -199,6 +199,52 @@ export async function listRecords(options: ListRecordsOptions = {}) {
   return { rows: await withAccess(rows), total, page, pageSize };
 }
 
+/** Count and amount totals of the whole filtered list (LIT-22). */
+export type RecordListTotals = {
+  /** Every record the list's WHERE matches (all pages). */
+  count: number;
+  sum: number;
+  hours: number;
+  total: number;
+  /** Matched records whose amounts the acting user may not see: left out of the sums. */
+  masked: number;
+  /** True when `masked > 0`: the sums cover only part of the list. */
+  partial: boolean;
+};
+
+/** Count and sum/hours/total for every record `options` matches, over all pages. The set
+ *  is the list's own WHERE ({@link buildRecordWhere}, so RLS and owned records apply as
+ *  in the list); the sums are computed in SQL through the amounts door, never the raw
+ *  columns: masked rows add nothing and make the totals `partial`. */
+export async function listRecordTotals(
+  options: ListRecordsOptions = {},
+): Promise<RecordListTotals> {
+  const where = await buildRecordWhere(options);
+  const ids = (await prisma.record.findMany({ where, select: { id: true } })).map((r) => r.id);
+  if (ids.length === 0) return { count: 0, sum: 0, hours: 0, total: 0, masked: 0, partial: false };
+  const [row] = await prisma.$queryRaw<
+    {
+      sum: Prisma.Decimal | null;
+      hours: number | null;
+      total: Prisma.Decimal | null;
+      masked: bigint;
+    }[]
+  >`SELECT SUM(a."sum") FILTER (WHERE NOT a."masked") AS "sum",
+           SUM(a."hours") FILTER (WHERE NOT a."masked") AS "hours",
+           SUM(a."total") FILTER (WHERE NOT a."masked") AS "total",
+           COUNT(*) FILTER (WHERE a."masked") AS "masked"
+    FROM ${amountRelation()} a WHERE a."recordId" = ANY(${ids}::text[])`;
+  const masked = Number(row?.masked ?? 0);
+  return {
+    count: ids.length,
+    sum: Number(row?.sum ?? 0),
+    hours: Number(row?.hours ?? 0),
+    total: Number(row?.total ?? 0),
+    masked,
+    partial: masked > 0,
+  };
+}
+
 /** The records just before and after `id` in the list `options` describes (same
  *  WHERE and order as {@link listRecords}); `null` at either end, or both when the
  *  record is not readable. */
