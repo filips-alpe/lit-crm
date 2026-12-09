@@ -47,7 +47,7 @@ test.describe('a non-admin under row-level security', () => {
     await page.goto(await recordHref(page, 'Shared invoice'));
     await expect(page.getByText('You can view this record but not change it.')).toBeVisible();
     await expect(page.locator('[data-masked="sum"]')).toContainText('Hidden');
-    await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Delete record' })).toHaveCount(0);
   });
 
@@ -59,7 +59,7 @@ test.describe('a non-admin under row-level security', () => {
     const save = async (title: string) => {
       await page.locator('input').first().fill(title);
       const saved = page.waitForResponse((r) => r.url().includes('?/save'));
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
       expect((await saved).status()).toBe(200);
     };
     await save(`Open invoice ${Date.now() % 1000}`);

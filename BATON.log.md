@@ -1,6 +1,6 @@
 # BATON log (agent-owned: append/Edit only)
 
-Status: active
+Status: done
 
 ## Done
 
@@ -15,7 +15,8 @@ Status: active
 - Session 9: LIT-29 model: migration `20261209170000_record_template_type` (lit_seed_system_types now seeds saved-filter + record-template), pure `src/lib/records/templates.ts` (buildTemplate/parseTemplateSnapshot/templatePrefill; amounts kept out of the snapshot), repo `repos/templates.ts` (saveTemplate, listTemplatesForType), dashboard now skips system types (was a gap). Verified: check 0 errors, eslint clean (prettier noise only on project.inlang README), unit 444 pass, full server project 460 pass on the 5441 container (new templates.rls.test.ts: private/grant/hideAmounts/owner/gateway/list+totals+dashboard exclusion), rls-oracle 0 mismatches. Not run: seeds extension load, e2e (no UI yet).
 - Session 10: LIT-29 UI. `SaveAsTemplate.svelte` (in-page label prompt, in `DetailShell` for non-deleted, non-system records) posting to new `/data/[id]?/template` (snapshots the stored record via `saveTemplate`; blank label or bad target is a 400 with `templateError`); `TemplatePicker.svelte` on the `/record` form (loader returns `templates` already reduced by `templatePrefill`, relation labels merged into options; a DB without the built-in type gives none); picking resets to defaults then applies values and projects. en/lv (7 keys). Verified: check 0 errors, eslint clean (prettier only flags the known .lix README), unit 444, route server tests 146/146 on a 5441 postgres:17 (new: /record templates load, ?/template action), client RecordDetail 18/18 (Save button query made exact) and TemplatePicker 2/2, svelte-autofixer clean. Not run: e2e, full server suite.
 - Session 11: LIT-29 e2e `e2e/templates.e2e.ts` (1 test as alice: a record with its required Note empty is saved as a template via the in-page prompt; template record exists with the label; absent from the default list, present under `type=<record-template>`; `/record` picker prefills title and the demo project, then the record saves with filled note and project). README "Record templates" documents the representation. ACs #1-#6 ticked, LIT-29 Done. Verified: check 0 errors, lint (only the known .lix README prettier warning), e2e templates 1/1 on a 5441 postgres:17 (container removed). Not run: full suites, rls-oracle, seeds (step 12).
+- Session 12: Fresh-eyes review + full verification. check 0 errors, lint (only the known .lix README), full vitest 1073/1077 with 4 parallel-load flakes (context.test.ts, history.test.ts) that pass 17/17 in isolation, rls-oracle 28/28 mismatches 0 (generated, Franklin and Jefferson seeds loaded; one earlier killed run showed 2 mismatches on generated seed 20, not reproduced in the full rerun). Full e2e 44/49 first run; the 5 failures were a real LIT-29 regression (the new "Save as template" button made `getByRole('button', { name: 'Save' })` ambiguous on record pages in permissions, record-conflict, record-owner e2e); fixed with `exact: true`, those three files 12/12. No other ticket gaps found. Containers removed.
 
 ## Next step
 
-12. Fresh-eyes review of the LIT-23/24/28/29 work against "Design" and "Owner decisions": fix or record gaps on the tickets, run unit, client and full server projects, rls-oracle, the seeds extension load and the full e2e suite, then set `Status: done` in the log (see BATON.md Order step 12).
+None. Status: done.

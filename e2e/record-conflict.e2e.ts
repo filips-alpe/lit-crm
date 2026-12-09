@@ -12,7 +12,7 @@ async function openAs(browser: Browser, baseURL: string, username: string, id: s
   await page.locator(`button[name="username"][value="${username}"]`).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto(`/data/${id}`);
-  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   return page;
 }
 
@@ -38,7 +38,7 @@ const conflictScreen = (page: Page) =>
 
 async function save(page: Page) {
   const done = page.waitForResponse((r) => r.url().includes('?/save'));
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await done;
 }
 

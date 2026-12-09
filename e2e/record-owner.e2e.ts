@@ -51,7 +51,7 @@ test.describe('record owner (LIT-25)', () => {
     await owner.click();
     await owner.fill('Bob');
     await page.getByRole('option', { name: 'Bob Example' }).click();
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
 
     // Saved even though alice can no longer see it, and told who has it.
     await expect(page).toHaveURL(/\/data\?handedTo=/);
@@ -87,7 +87,7 @@ test.describe('record owner (LIT-25)', () => {
     await expect(foot).toHaveValue('edited by the owner');
     await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes(rec.id)),
-      page.getByRole('button', { name: 'Save' }).click(),
+      page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     await expect
       .poll(async () => (await db.record.findUniqueOrThrow({ where: { id: rec.id } })).footNote)
@@ -147,14 +147,14 @@ test.describe('record owner (LIT-25)', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('group', { name: /Projects/ })).toContainText('*');
     await page.getByRole('textbox', { name: 'Title' }).fill(title);
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(
       page.getByRole('alert').filter({ hasText: 'Choose at least one project' }),
     ).toBeVisible();
     expect(await db.record.count({ where: { title } })).toBe(0);
 
     await page.getByRole('button', { name: 'demo', exact: true }).click();
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect
       .poll(() =>
         db.record.count({ where: { title, projects: { some: { project: { code: 'demo' } } } } }),
