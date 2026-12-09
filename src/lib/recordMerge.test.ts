@@ -4,6 +4,7 @@ import {
   mergeRecordChanges,
   RecordConflictError,
   recordVersion,
+  sameFieldValue,
   sameValue,
 } from './recordMerge';
 
@@ -49,6 +50,54 @@ describe('mergeRecordChanges', () => {
 
   it('reports a deleted record', () => {
     expect(mergeRecordChanges(base, null, { title: 'B' })).toEqual({ kind: 'deleted' });
+  });
+});
+
+describe('mergeRecordChanges: projectIds', () => {
+  const pBase = { title: 'A', projectIds: ['p1', 'p2'] };
+
+  it('treats a reordered project list as unchanged', () => {
+    const r = mergeRecordChanges(
+      pBase,
+      { ...pBase, projectIds: ['p3'] },
+      { projectIds: ['p2', 'p1'] },
+    );
+    expect(r).toEqual({ kind: 'merged', merged: {} });
+  });
+
+  it('applies a project change when only the editor changed them', () => {
+    const r = mergeRecordChanges(
+      pBase,
+      { ...pBase, title: 'theirs', projectIds: ['p2', 'p1'] },
+      { projectIds: ['p1'] },
+    );
+    expect(r).toEqual({ kind: 'merged', merged: { projectIds: ['p1'] } });
+  });
+
+  it('conflicts on projectIds when both sides changed them differently', () => {
+    const r = mergeRecordChanges(pBase, { ...pBase, projectIds: ['p3'] }, { projectIds: ['p1'] });
+    expect(r).toEqual({
+      kind: 'conflict',
+      conflicts: [{ field: 'projectIds', base: ['p1', 'p2'], current: ['p3'], incoming: ['p1'] }],
+      merged: {},
+    });
+  });
+
+  it('does not conflict when both made the same project change in another order', () => {
+    const r = mergeRecordChanges(
+      pBase,
+      { ...pBase, projectIds: ['p3', 'p1'] },
+      { projectIds: ['p1', 'p3'] },
+    );
+    expect(r).toEqual({ kind: 'merged', merged: {} });
+  });
+});
+
+describe('sameFieldValue', () => {
+  it('compares projectIds as sets and other fields as values', () => {
+    expect(sameFieldValue('projectIds', ['b', 'a', 'a'], ['a', 'b'])).toBe(true);
+    expect(sameFieldValue('projectIds', ['a'], ['a', 'b'])).toBe(false);
+    expect(sameFieldValue('tags', ['b', 'a'], ['a', 'b'])).toBe(false);
   });
 });
 

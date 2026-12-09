@@ -384,6 +384,57 @@ describe('/data/[id] save action', () => {
       expect(after?.text).toBe('x');
     });
 
+    it('answers 409 on projectIds when both editors changed the projects', async () => {
+      const user = await makeUser();
+      const type = await addType({ code: 'CE4', layout: textLayout });
+      const [p1, p2, p3] = await Promise.all(
+        ['c1', 'c2', 'c3'].map((c) =>
+          prisma.project.create({ data: { code: `${c}-${Date.now()}-${Math.random()}` } }),
+        ),
+      );
+      const rec = await createRecord({ typeId: type.id, title: 'A', projectIds: [p1.id] });
+      const version = await versionOf(rec.id);
+      const base = JSON.stringify({ title: 'A', text: null, projectIds: [p1.id] });
+      const post = (projectId: string) => {
+        const url = `/data/${rec.id}`;
+        const fd = new FormData();
+        fd.set('title', 'A');
+        fd.set('_version', version);
+        fd.set('_base', base);
+        fd.append('projectIds', projectId);
+        return {
+          url: new URL(url, 'http://localhost'),
+          params: { id: rec.id },
+          locals: { user },
+          request: new Request('http://localhost' + url, { method: 'POST', body: fd }),
+        } as never;
+      };
+      const first = (await actions.save(post(p2.id))) as {
+        form: { data: { _base?: string } };
+      };
+      // The returned form's base carries the project ids the editor now sees.
+      expect(JSON.parse(first.form.data._base ?? '{}').projectIds).toEqual([p2.id]);
+
+      const result = (await actions.save(post(p3.id))) as {
+        status: number;
+        data: {
+          form: {
+            message?: {
+              conflict?: {
+                fields: { field: string; label: string; current: unknown; incoming: unknown }[];
+              };
+            };
+          };
+        };
+      };
+      expect(result.status).toBe(409);
+      expect(result.data.form.message?.conflict?.fields).toMatchObject([
+        { field: 'projectIds', label: 'Projects', current: [p2.id], incoming: [p3.id] },
+      ]);
+      const links = await prisma.projectRecord.findMany({ where: { recordId: rec.id } });
+      expect(links.map((l) => l.projectId)).toEqual([p2.id]);
+    });
+
     it('reports a deleted record as a conflict', async () => {
       const { user, rec, version, base } = await twoEditors('CE3');
       await prismaOwner.record.delete({ where: { id: rec.id } });

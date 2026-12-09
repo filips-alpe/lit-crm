@@ -13,6 +13,7 @@ import {
   validateRecordRelations,
 } from './records';
 import { addType } from './types';
+import { RecordConflictError, recordVersion } from '$lib/recordMerge';
 
 describe('records repo', () => {
   it('createRecord persists a row linked to the given type', async () => {
@@ -202,6 +203,111 @@ describe('record ↔ project links', () => {
     await updateRecord(rec.id, { projectIds: [p3.id] });
     const links = await prisma.projectRecord.findMany({ where: { recordId: rec.id } });
     expect(links.map((l) => l.projectId)).toEqual([p3.id]);
+  });
+
+  describe('with a version guard', () => {
+    async function setup(code: string) {
+      const type = await addType({ code });
+      const [p1, p2, p3] = [await project('g1'), await project('g2'), await project('g3')];
+      const rec = await createRecord({
+        typeId: type.id,
+        title: 'A',
+        note: 'n',
+        projectIds: [p1.id, p2.id],
+      });
+      const version = recordVersion(rec.updatedAt);
+      const base = { title: 'A', note: 'n', projectIds: [p2.id, p1.id] };
+      return { rec, p1, p2, p3, version, base };
+    }
+    const linksOf = async (id: string) =>
+      (await prisma.projectRecord.findMany({ where: { recordId: id } }))
+        .map((l) => l.projectId)
+        .sort();
+
+    it('a project-only change moves the version', async () => {
+      const { rec, p3, version, base } = await setup('PG1');
+      const after = await updateRecord(
+        rec.id,
+        { projectIds: [p3.id] },
+        { expectedVersion: version, base },
+      );
+      expect(recordVersion(after.updatedAt)).not.toBe(version);
+      expect(await linksOf(rec.id)).toEqual([p3.id]);
+    });
+
+    it('a stale project-only change that clashes is refused and writes nothing', async () => {
+      const { rec, p1, p3, version, base } = await setup('PG2');
+      await updateRecord(rec.id, { projectIds: [p3.id] }, { expectedVersion: version, base });
+      const err = await updateRecord(
+        rec.id,
+        { projectIds: [p1.id] },
+        { expectedVersion: version, base },
+      ).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(RecordConflictError);
+      const conflict = err as RecordConflictError;
+      expect(conflict.conflicts).toMatchObject([
+        { field: 'projectIds', current: [p3.id], incoming: [p1.id] },
+      ]);
+      expect(conflict.current?.projectIds).toEqual([p3.id]);
+      expect(await linksOf(rec.id)).toEqual([p3.id]);
+    });
+
+    it('a stale project-only change without a base is refused', async () => {
+      const { rec, p1, version } = await setup('PG3');
+      await updateRecord(rec.id, { title: 'theirs' }, { expectedVersion: version });
+      await expect(
+        updateRecord(rec.id, { projectIds: [p1.id] }, { expectedVersion: version }),
+      ).rejects.toBeInstanceOf(RecordConflictError);
+      expect(await linksOf(rec.id)).toHaveLength(2);
+    });
+
+    it('a stale project change merges with someone else’s field change', async () => {
+      const { rec, p1, version, base } = await setup('PG4');
+      await updateRecord(rec.id, { title: 'theirs' }, { expectedVersion: version, base });
+      await updateRecord(
+        rec.id,
+        { title: 'A', projectIds: [p1.id] },
+        { expectedVersion: version, base },
+      );
+      expect((await getRecordById(rec.id))?.title).toBe('theirs');
+      expect(await linksOf(rec.id)).toEqual([p1.id]);
+    });
+
+    it('a stale field change keeps someone else’s project change', async () => {
+      const { rec, p1, p2, p3, version, base } = await setup('PG5');
+      await updateRecord(rec.id, { projectIds: [p3.id] }, { expectedVersion: version, base });
+      await updateRecord(
+        rec.id,
+        { title: 'mine', projectIds: [p1.id, p2.id] },
+        { expectedVersion: version, base },
+      );
+      expect((await getRecordById(rec.id))?.title).toBe('mine');
+      expect(await linksOf(rec.id)).toEqual([p3.id]);
+    });
+
+    it('a field and project change land together, or not at all', async () => {
+      const { rec, p3, version, base } = await setup('PG6');
+      const after = await updateRecord(
+        rec.id,
+        { title: 'B', projectIds: [p3.id] },
+        { expectedVersion: version, base },
+      );
+      expect(after.title).toBe('B');
+      expect(await linksOf(rec.id)).toEqual([p3.id]);
+
+      // A link that cannot be written (unknown project) must take the field change down with it.
+      const v2 = recordVersion(after.updatedAt);
+      await expect(
+        updateRecord(
+          rec.id,
+          { title: 'C', projectIds: [p3.id, 'no-such-project'] },
+          { expectedVersion: v2, base: { ...base, title: 'B', projectIds: [p3.id] } },
+        ),
+      ).rejects.toThrow();
+      const row = await getRecordById(rec.id);
+      expect(row?.title).toBe('B');
+      expect(row && recordVersion(row.updatedAt)).toBe(v2);
+    });
   });
 
   it('getRecordById includes the linked projects (id/code/color)', async () => {

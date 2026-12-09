@@ -57,11 +57,12 @@ export function buildRecordEditSchema(layout: FormLayout) {
   });
 }
 
-/** The loaded values as the editor's base: the layout columns only, as JSON. */
+/** The loaded values as the editor's base: the layout columns and the project ids, as JSON. */
 export function editBaseJson(values: Record<string, unknown>): string {
-  const { projectIds: _projectIds, _version, _base, ...columns } = values;
-  (void _projectIds, void _version, void _base);
-  return JSON.stringify(columns);
+  const base = { ...values };
+  delete base._version;
+  delete base._base;
+  return JSON.stringify(base);
 }
 
 /** Form defaults for a new record: layout defaults plus an empty project list. */

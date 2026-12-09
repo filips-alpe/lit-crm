@@ -42,6 +42,18 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
 }
 
+/** Fields whose value is a set of ids: order and duplicates carry no meaning. */
+const SET_FIELDS = new Set(['projectIds']);
+
+function asSortedSet(v: unknown): unknown {
+  return Array.isArray(v) ? [...new Set(v.map(String))].sort() : v;
+}
+
+/** {@link sameValue} per field: set-valued fields (`projectIds`) compare as sorted sets. */
+export function sameFieldValue(field: string, a: unknown, b: unknown): boolean {
+  return SET_FIELDS.has(field) ? sameValue(asSortedSet(a), asSortedSet(b)) : sameValue(a, b);
+}
+
 /**
  * Merge the editor's changes onto the current record. `current` null means the record is
  * gone. `merged` holds the fields to write: the editor's changes that do not clash (on
@@ -58,9 +70,9 @@ export function mergeRecordChanges(
   for (const field of Object.keys(incoming)) {
     const want = incoming[field];
     if (want === undefined) continue;
-    if (sameValue(want, base[field])) continue; // editor left it alone
-    if (sameValue(want, current[field])) continue; // already there
-    if (sameValue(current[field], base[field])) merged[field] = want;
+    if (sameFieldValue(field, want, base[field])) continue; // editor left it alone
+    if (sameFieldValue(field, want, current[field])) continue; // already there
+    if (sameFieldValue(field, current[field], base[field])) merged[field] = want;
     else conflicts.push({ field, base: base[field], current: current[field], incoming: want });
   }
   return conflicts.length ? { kind: 'conflict', conflicts, merged } : { kind: 'merged', merged };

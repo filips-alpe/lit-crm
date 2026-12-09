@@ -3,6 +3,7 @@ import {
   buildLayoutSchema,
   buildRecordFormSchema,
   defaultsFromLayout,
+  editBaseJson,
   recordFormDefaults,
   toSaveInput,
   valuesFromRecord,
@@ -189,5 +190,17 @@ describe('valuesFromRecord', () => {
     };
     const record = { from: 'B. Franklin', fromGeo: '51.5,-0.1', references: ['r1'] };
     expect(toSaveInput(layout, valuesFromRecord(layout, record))).toEqual(record);
+  });
+});
+
+describe('editBaseJson', () => {
+  it('keeps the columns and the project ids, drops the form meta', () => {
+    const json = editBaseJson({
+      title: 'A',
+      projectIds: ['p2', 'p1'],
+      _version: 'v',
+      _base: '{}',
+    });
+    expect(JSON.parse(json)).toEqual({ title: 'A', projectIds: ['p2', 'p1'] });
   });
 });

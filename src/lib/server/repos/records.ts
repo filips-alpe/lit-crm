@@ -9,7 +9,7 @@ import {
   mergeRecordChanges,
   RecordConflictError,
   recordVersion,
-  sameValue,
+  sameFieldValue,
   type FieldConflict,
   type LastEditor,
   type RecordFields,
@@ -508,15 +508,51 @@ export async function updateRecord(
   if (access.amountsMasked) for (const col of AMOUNT_COLUMNS) delete rest[col];
 
   const { projectIds, creatorId, assigneeId, recordId } = rest;
-  // A provided list sets the membership, by difference: only links that are added or
-  // removed are written. Linking and unlinking need write on the project too (see the
-  // link policies), so a writer who leaves the project list as it is must not touch it.
+  const scalars: RecordFields = {
+    // Relation FKs are written as scalars on update (null clears the link).
+    ...(creatorId !== undefined ? { creatorId } : {}),
+    ...(assigneeId !== undefined ? { assigneeId } : {}),
+    ...(recordId !== undefined ? { recordId } : {}),
+    ...writableColumns(rest),
+  };
+  let updated;
+  try {
+    if (options.expectedVersion === undefined) {
+      const row = await prisma.record.findUnique({ where: { id }, include: linkedProjects });
+      const data = { ...scalars, ...(await nestedWrites(row, scalars, projectIds)) };
+      updated = await prisma.record.update({ where: { id }, data });
+    } else {
+      updated = await updateGuarded(id, scalars, projectIds, options);
+    }
+  } catch (e) {
+    if (asForbidden(e)) throw new ForbiddenError();
+    throw e;
+  }
+  return (await withAccess([updated]))[0];
+}
+
+const linkedProjects = { projects: { select: { projectId: true } } } as const;
+
+type RowWithLinks = { text: string | null; projects: { projectId: string }[] };
+
+/**
+ * The relation writes that ride along with a record update, diffed against `row` (the record
+ * as read just before the write):
+ * - A provided project list sets the membership, by difference: only links that are added or
+ *   removed are written. Linking and unlinking need write on the project too (see the link
+ *   policies), so a writer who leaves the project list as it is must not touch it.
+ * - Mentions are character offsets into `text`: once the text changes they would point at the
+ *   wrong words, so a text edit drops them (the delete needs write on the record).
+ */
+async function nestedWrites(
+  row: RowWithLinks | null,
+  scalars: RecordFields,
+  projectIds: string[] | undefined,
+) {
   let projects: object | undefined;
   if (projectIds !== undefined) {
     const want = new Set(projectIds);
-    const have = new Set(
-      (await prisma.projectRecord.findMany({ where: { recordId: id } })).map((l) => l.projectId),
-    );
+    const have = new Set((row?.projects ?? []).map((l) => l.projectId));
     const add = [...want].filter((p) => !have.has(p));
     const drop = [...have].filter((p) => !want.has(p));
     if (add.length + drop.length && !ownerFallback()) {
@@ -528,77 +564,60 @@ export async function updateRecord(
       );
       if ([...add, ...drop].some((p) => !ok.has(p))) throw new ForbiddenError();
     }
-    projects = {
-      ...(drop.length ? { deleteMany: { projectId: { in: drop } } } : {}),
-      ...(add.length ? { create: projectLinks(add) } : {}),
-    };
+    if (add.length + drop.length) {
+      projects = {
+        ...(drop.length ? { deleteMany: { projectId: { in: drop } } } : {}),
+        ...(add.length ? { create: projectLinks(add) } : {}),
+      };
+    }
   }
-  // Mentions are character offsets into `text`: once the text changes they would point at
-  // the wrong words, so a text edit drops them (the delete needs write on the record).
-  let textChanged = false;
-  if (rest.text !== undefined) {
-    const current = await prisma.record.findUnique({ where: { id }, select: { text: true } });
-    textChanged = (current?.text ?? null) !== (rest.text ?? null);
-  }
-  const scalars: Record<string, unknown> = {
-    // Relation FKs are written as scalars on update (null clears the link).
-    ...(creatorId !== undefined ? { creatorId } : {}),
-    ...(assigneeId !== undefined ? { assigneeId } : {}),
-    ...(recordId !== undefined ? { recordId } : {}),
-    ...writableColumns(rest),
-  };
-  const nested = {
+  const textChanged = scalars.text !== undefined && (row?.text ?? null) !== (scalars.text ?? null);
+  return {
     ...(projects ? { projects } : {}),
     ...(textChanged ? { mentions: { deleteMany: {} } } : {}),
   };
-  const data = { ...nested, ...scalars };
-  let updated;
-  try {
-    if (options.expectedVersion === undefined) {
-      updated = await prisma.record.update({ where: { id }, data });
-    } else {
-      updated = await updateGuarded(id, scalars, nested, options);
-    }
-  } catch (e) {
-    if (asForbidden(e)) throw new ForbiddenError();
-    throw e;
-  }
-  return (await withAccess([updated]))[0];
+}
+
+/** The record as the merge sees it: plain column values plus its project ids (sorted). */
+function mergeView(row: Record<string, unknown> & RowWithLinks): RecordFields {
+  const { projects, ...columns } = row;
+  return { ...plainRow(columns), projectIds: projects.map((l) => l.projectId).sort() };
 }
 
 /**
- * Write only if the record is still at `expectedVersion` (atomic `updateMany` on `updatedAt`).
- * A stale version is merged field by field when `base` is known; a lost race is retried once
- * against the fresh row. Otherwise throws {@link RecordConflictError}.
+ * Write only if the record is still at `expectedVersion`: ONE `update` filtered on `updatedAt`
+ * that carries the columns and the project/mention writes together, so they land atomically
+ * and a project-only change is version-checked like any field (it moves `updatedAt` too).
+ * A stale version is merged field by field (project ids as a set) when `base` is known; a
+ * lost race is retried once against the fresh row. Otherwise throws {@link RecordConflictError}.
  */
 async function updateGuarded(
   id: string,
-  scalars: Record<string, unknown>,
-  nested: object,
+  scalars: RecordFields,
+  projectIds: string[] | undefined,
   options: UpdateRecordOptions,
 ) {
+  const incoming: RecordFields = {
+    ...scalars,
+    ...(projectIds !== undefined ? { projectIds } : {}),
+  };
   let version = options.expectedVersion as string;
-  let write = scalars;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const row = await prisma.record.findUnique({ where: { id } });
+    const row = await prisma.record.findUnique({ where: { id }, include: linkedProjects });
     if (!row) throw new RecordConflictError({ current: null });
+    let write = incoming;
     if (recordVersion(row.updatedAt) !== version) {
-      const current = plainRow(row);
+      const current = mergeView(row);
       let conflicts: FieldConflict[];
       if (options.base) {
-        const result = mergeRecordChanges(options.base, current, scalars);
-        if (result.kind === 'merged') {
-          write = result.merged;
-          conflicts = [];
-        } else if (result.kind === 'conflict') {
-          conflicts = result.conflicts;
-        } else {
-          throw new RecordConflictError({ current: null });
-        }
+        const result = mergeRecordChanges(options.base, current, incoming);
+        if (result.kind === 'deleted') throw new RecordConflictError({ current: null });
+        write = result.merged;
+        conflicts = result.kind === 'conflict' ? result.conflicts : [];
       } else {
-        conflicts = Object.keys(scalars)
-          .filter((f) => scalars[f] !== undefined && !sameValue(scalars[f], current[f]))
-          .map((f) => ({ field: f, base: undefined, current: current[f], incoming: scalars[f] }));
+        conflicts = Object.keys(incoming)
+          .filter((f) => incoming[f] !== undefined && !sameFieldValue(f, incoming[f], current[f]))
+          .map((f) => ({ field: f, base: undefined, current: current[f], incoming: incoming[f] }));
         write = {};
       }
       if (conflicts.length) {
@@ -606,19 +625,30 @@ async function updateGuarded(
       }
       version = recordVersion(row.updatedAt);
     }
-    const res = await prisma.record.updateMany({
-      where: { id, updatedAt: new Date(version) },
-      data: write,
-    });
-    if (res.count === 1) {
-      const fresh = await prisma.record.update({ where: { id }, data: nested });
-      return fresh;
+    const { projectIds: wantProjects, ...columns } = write;
+    const nested = await nestedWrites(
+      row,
+      columns,
+      Array.isArray(wantProjects) ? wantProjects.map(String) : undefined,
+    );
+    if (!Object.keys(columns).length && !Object.keys(nested).length) return row; // nothing to write
+    try {
+      return await prisma.record.update({
+        where: { id, updatedAt: new Date(version) },
+        // `updatedAt` is set by hand: Prisma leaves it alone when only relations change.
+        data: { ...columns, ...nested, updatedAt: new Date() },
+      });
+    } catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025')) throw e;
+      // Not found: either someone wrote since our read (look again, once) or the failure is
+      // the write's own (e.g. a link to a missing project), which must surface as it is.
+      const now = await prisma.record.findUnique({ where: { id }, select: { updatedAt: true } });
+      if (now && recordVersion(now.updatedAt) === version) throw e;
     }
-    // Someone wrote between our read and the guarded write: look again (once).
   }
-  const row = await prisma.record.findUnique({ where: { id } });
+  const row = await prisma.record.findUnique({ where: { id }, include: linkedProjects });
   throw new RecordConflictError({
-    current: row ? plainRow(row) : null,
+    current: row ? mergeView(row) : null,
     lastEditor: row ? await lastEditorOf(id) : null,
   });
 }

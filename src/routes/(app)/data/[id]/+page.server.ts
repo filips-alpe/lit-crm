@@ -167,6 +167,7 @@ export const actions: Actions = {
     } catch (err) {
       if (err instanceof RecordConflictError) {
         const columns = new Map(layout.fields.map((f) => [f.writeTo, f.label]));
+        columns.set('projectIds', m.misty_fluffy_wolf_pinch());
         const conflict: RecordConflictMessage = {
           deleted: err.deleted,
           version:
