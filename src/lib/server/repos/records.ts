@@ -5,6 +5,7 @@ import { FIELD_TYPES } from '$lib/fields/registry';
 import type { RecordOption } from '$lib/forms/recordOptions';
 import { AMOUNT_COLUMNS, recordAccess, withAccess } from '$lib/server/db/amounts';
 import { asForbidden, ForbiddenError } from '$lib/server/db/errors';
+import { contextUserId } from '$lib/server/db/context';
 import {
   mergeRecordChanges,
   RecordConflictError,
@@ -438,27 +439,52 @@ export async function validateRecordRelations(
   return Object.keys(errors).length ? errors : null;
 }
 
+/**
+ * The new owner when `ownerId` names someone other than the acting user (LIT-25 hand-off), else
+ * null. Such a write cannot be a plain INSERT/UPDATE: the new row would be invisible to its
+ * writer, so the database refuses it; it goes through `lit_record_hand_off` instead.
+ */
+function handOffTarget(ownerId: string | null | undefined): string | null {
+  const me = contextUserId();
+  return typeof me === 'string' && ownerId && ownerId !== me ? ownerId : null;
+}
+
+const handOff = (id: string, to: string | null) =>
+  prisma.$executeRaw`SELECT lit_record_hand_off(${id}, ${to})`;
+
 export async function createRecord(input: CreateRecordInput) {
   const { typeId, creatorId, assigneeId, ownerId, recordId, projectIds } = input;
+  const handTo = handOffTarget(ownerId);
   // `type: { connect }` forces Prisma's checked create input, so every relation
   // FK must use the connect form (scalar `assigneeId`/`recordId` are rejected there).
   const data = {
     type: { connect: { id: typeId } },
     ...(creatorId ? { creator: { connect: { id: creatorId } } } : {}),
     ...(assigneeId ? { assignee: { connect: { id: assigneeId } } } : {}),
-    ...(ownerId ? { owner: { connect: { id: ownerId } } } : {}),
+    ...(ownerId && !handTo ? { owner: { connect: { id: ownerId } } } : {}),
     ...(recordId ? { record: { connect: { id: recordId } } } : {}),
     ...(projectIds?.length ? { projects: { create: projectLinks(projectIds) } } : {}),
     ...writableColumns(input),
   };
   let created;
   try {
-    created = await prisma.record.create({ data });
+    if (handTo) {
+      // Created without owner (the writer sees it), then handed off. Two statements, not one
+      // transaction: on the scoped client each array-transaction member runs in its own
+      // transaction, so the hand-off could not see the new row. A failure between the two
+      // leaves an unowned record, which is the fail-safe side (the creator still has it).
+      const id = crypto.randomUUID();
+      created = await prisma.record.create({ data: { ...data, id } });
+      await handOff(id, handTo);
+    } else {
+      created = await prisma.record.create({ data });
+    }
   } catch (e) {
     if (asForbidden(e)) throw new ForbiddenError();
     throw e;
   }
-  return (await withAccess([created]))[0];
+  const [row] = await withAccess([created]);
+  return handTo ? { ...row, handedOff: true as const } : row;
 }
 
 /**
@@ -563,11 +589,13 @@ async function writeRecord(
   if (access.amountsMasked) for (const col of AMOUNT_COLUMNS) delete rest[col];
 
   const { projectIds, creatorId, assigneeId, ownerId, recordId } = rest;
+  const handTo = handOffTarget(ownerId);
   const scalars: RecordFields = {
     // Relation FKs are written as scalars on update (null clears the link).
     ...(creatorId !== undefined ? { creatorId } : {}),
     ...(assigneeId !== undefined ? { assigneeId } : {}),
-    ...(ownerId !== undefined ? { ownerId } : {}),
+    // A hand-off to someone else is a separate statement (see handOffTarget).
+    ...(ownerId !== undefined && !handTo ? { ownerId } : {}),
     ...(recordId !== undefined ? { recordId } : {}),
     ...writableColumns(rest),
     // Status is never client input (not a registry column); only deactivate/restore set it.
@@ -579,14 +607,17 @@ async function writeRecord(
       const row = await prisma.record.findUnique({ where: { id }, include: linkedProjects });
       const data = { ...scalars, ...(await nestedWrites(row, scalars, projectIds)) };
       updated = await prisma.record.update({ where: { id }, data });
+      if (handTo) await handOff(id, handTo);
     } else {
-      updated = await updateGuarded(id, scalars, projectIds, options);
+      updated = await updateGuarded(id, scalars, projectIds, options, handTo);
     }
   } catch (e) {
     if (asForbidden(e)) throw new ForbiddenError();
     throw e;
   }
-  return (await withAccess([updated]))[0];
+  // After a hand-off the writer cannot read the record any more: it comes back masked, flagged.
+  const [row] = await withAccess([updated]);
+  return handTo ? { ...row, handedOff: true as const } : row;
 }
 
 const linkedProjects = { projects: { select: { projectId: true } } } as const;
@@ -669,6 +700,7 @@ async function updateGuarded(
   scalars: RecordFields,
   projectIds: string[] | undefined,
   options: UpdateRecordOptions,
+  handTo: string | null = null,
 ) {
   const incoming: RecordFields = {
     ...scalars,
@@ -704,13 +736,20 @@ async function updateGuarded(
       columns,
       Array.isArray(wantProjects) ? wantProjects.map(String) : undefined,
     );
-    if (!Object.keys(columns).length && !Object.keys(nested).length) return row; // nothing to write
+    if (!Object.keys(columns).length && !Object.keys(nested).length) {
+      if (handTo) await handOff(id, handTo);
+      return row; // nothing else to write
+    }
     try {
-      return await prisma.record.update({
+      const update = prisma.record.update({
         where: { id, updatedAt: new Date(version) },
         // `updatedAt` is set by hand: Prisma leaves it alone when only relations change.
         data: { ...columns, ...nested, updatedAt: new Date() },
       });
+      if (!handTo) return await update;
+      const written = await update;
+      await handOff(id, handTo);
+      return written;
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025')) throw e;
       // Not found: either someone wrote since our read (look again, once) or the failure is
