@@ -1,7 +1,7 @@
 ---
 id: LIT-29
 title: 'Record templates: save a record as a template and prefill new records from it'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
 labels:
@@ -31,10 +31,10 @@ Make templates a capability of a type: a template is a record of that type that 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A record can be saved as a template (relaxed validation: required fields may be empty) and templates are excluded from the default list, search, totals, exports and dashboards; a 'templates' filter shows them
-- [ ] #2 New-record form has a 'from template' picker filtered by the chosen type; picking one pre-fills the layout fields and project links (not id, creator, createdAt)
-- [ ] #3 Template label is a layout field or a name; two templates can share a label
-- [ ] #4 Templates respect RLS like records (the creator/grants decide who sees and uses them)
-- [ ] #5 The representation is documented, the oracle passes, and the gateway cannot see templates
-- [ ] #6 Server tests, component test for the picker, e2e: save as template, create from it
+- [x] #1 A record can be saved as a template (relaxed validation: required fields may be empty) and templates are excluded from the default list, search, totals, exports and dashboards; a 'templates' filter shows them
+- [x] #2 New-record form has a 'from template' picker filtered by the chosen type; picking one pre-fills the layout fields and project links (not id, creator, createdAt)
+- [x] #3 Template label is a layout field or a name; two templates can share a label
+- [x] #4 Templates respect RLS like records (the creator/grants decide who sees and uses them)
+- [x] #5 The representation is documented, the oracle passes, and the gateway cannot see templates
+- [x] #6 Server tests, component test for the picker, e2e: save as template, create from it
 <!-- AC:END -->

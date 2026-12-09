@@ -219,6 +219,12 @@ Every change a signed-in user makes to a record, or to its project links, is wri
 - **Links follow the record's hidden period.** A project link written while the record was hidden stays admin-only after the record is visible again. The state at a link row comes from the latest earlier record row; with none (the record was made by an owner write) it is read from the nearest later update or delete of the record (the state just before it), else the record's current state (`lit_history_hidden_at`, reusable for later link tables). Because owner writes are not logged, an owner who hides and un-hides a record leaves no trace, and links made in between show as visible.
 - **Redacting a record with no record history is refused**, so no orphan REDACT row appears. The history id sequence is global and has gaps (rolled-back writes consume ids); ids order rows but do not count them.
 
+## Record templates
+
+A template is an ordinary record of the built-in `record-template` type (a system type, seeded by `lit_seed_system_types()`), not a status or a flag on the record. Its `title` is the label (labels need not be unique); its `text` holds a JSON snapshot `{ typeId, fields, projectIds }` of the target type's non-amount layout fields and project links. The amount fields the target layout writes live in the template's own `sum` / `hours` / `total` columns, so the amount door masks them like any record's. Never copied: id, creator, createdAt, version, status.
+
+Because it is a record, the usual rules apply: private to its creator, shared by grants (a `hideAmounts` grant hides the amounts), the owner rule unchanged, and the gateway sees nothing of it. The `system` flag keeps templates out of the default list, search, totals and dashboards; choosing `record-template` in the `/data` type filter is the "templates" filter. Saving a template skips required-field validation (only the label is required). The new-record form lists the templates whose `typeId` is the chosen type and prefills the layout fields and project links, dropping fields the layout no longer has and projects the user cannot read.
+
 ## Translations
 
 Message keys are `humanId()` values from `@inlang/sdk`. Add each key to every file in `messages/`, then use it as `m.<id>()`:
