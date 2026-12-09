@@ -8,6 +8,7 @@
   import RecordCard from '$lib/components/RecordCard.svelte';
   import RecordDetail from '$lib/components/RecordDetail.svelte';
   import TypeFilterTabs from './TypeFilterTabs.svelte';
+  import RecordListFilters from './RecordListFilters.svelte';
   import Modal from './Modal.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
@@ -221,6 +222,14 @@
     options={data.typeOptions}
     activeId={data.typeFilter?.id ?? null}
     hrefFor={(id) => buildHref({ type: id, page: 1 })}
+  />
+
+  <RecordListFilters
+    url={page.url}
+    filters={data.query}
+    typeOptions={data.typeOptions}
+    projectOptions={data.projectOptions}
+    userOptions={data.userOptions}
   />
 
   <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">

@@ -97,6 +97,28 @@ describe('/data load', () => {
     expect(data.rows[0].creator).toMatchObject({ username: user.username, name: 'Creator' });
   });
 
+  it('offers active projects and users to the filter panel, plus an inactive filtered user', async () => {
+    const tag = `${Date.now()}-${Math.random()}`;
+    const active = await prisma.user.create({ data: { username: `fa-${tag}`, name: 'Active' } });
+    const gone = await prisma.user.create({
+      data: { username: `fg-${tag}`, name: 'Gone', status: 'INACTIVE' },
+    });
+    const project = await prisma.project.create({ data: { code: `FP-${tag}` } });
+    await prisma.project.create({ data: { code: `FX-${tag}`, status: 'INACTIVE' } });
+
+    const plain = (await load(event('/data'))) as {
+      projectOptions: { id: string }[];
+      userOptions: { id: string }[];
+    };
+    expect(plain.projectOptions.map((p) => p.id)).toEqual([project.id]);
+    expect(plain.userOptions.map((u) => u.id)).toEqual([active.id]);
+
+    const filtered = (await load(event(`/data?assignee=${gone.id}`))) as {
+      userOptions: { id: string }[];
+    };
+    expect(filtered.userOptions.map((u) => u.id)).toEqual([active.id, gone.id]);
+  });
+
   it('?page=2 returns the second page', async () => {
     const type = await addType({ code: 'D4' });
     for (let i = 0; i < 27; i++) {

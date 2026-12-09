@@ -2,13 +2,17 @@ import type { PageServerLoad } from './$types';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { listRecords } from '$lib/server/repos/records';
 import { getTypeById, listTypes } from '$lib/server/repos/types';
-import { resolveUserOptions } from '$lib/server/repos/users';
+import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
+import { listProjectOptions } from '$lib/server/repos/projects';
 import { HANDED_TO_PARAM } from '$lib/records/handOff';
 import {
   listRecordsOptions,
   parseRecordListQuery,
   projectRecordRows,
 } from '$lib/records/listQuery';
+
+/** Most users offered by the creator/assignee filter selects. */
+const FILTER_USER_LIMIT = 500;
 
 export const load: PageServerLoad = async (event) => {
   requireUser(event);
@@ -22,11 +26,22 @@ export const load: PageServerLoad = async (event) => {
   // Set by a save that handed a record to another owner (LIT-25): name them in a notice.
   const handedToId = url.searchParams.get(HANDED_TO_PARAM);
 
-  const [typeRow, allTypes, handedToUsers] = await Promise.all([
-    typeId ? getTypeById(typeId) : Promise.resolve(null),
-    listTypes(),
-    handedToId ? resolveUserOptions([handedToId]) : Promise.resolve([]),
-  ]);
+  // People named by the creator/assignee filters stay selectable even if inactive.
+  const filterUserIds = [query.creatorId, query.assigneeId].filter((id): id is string => !!id);
+
+  const [typeRow, allTypes, handedToUsers, projectOptions, activeUsers, filterUsers] =
+    await Promise.all([
+      typeId ? getTypeById(typeId) : Promise.resolve(null),
+      listTypes(),
+      handedToId ? resolveUserOptions([handedToId]) : Promise.resolve([]),
+      listProjectOptions(),
+      searchUserOptions({ limit: FILTER_USER_LIMIT }),
+      resolveUserOptions(filterUserIds),
+    ]);
+  const userOptions = [
+    ...activeUsers,
+    ...filterUsers.filter((u) => !activeUsers.some((a) => a.id === u.id)),
+  ];
   const handedTo = handedToId ? { name: handedToUsers[0]?.name ?? null } : null;
 
   // An unknown single type id shows every type, as before; several ids filter as given.
@@ -57,6 +72,8 @@ export const load: PageServerLoad = async (event) => {
     typeFilter,
     typeOptions,
     correspondentFilter: correspondent,
+    projectOptions,
+    userOptions,
     // The parsed URL state, echoed back so infinite scroll asks for the same list.
     query: { ...query, typeIds },
     handedTo,
