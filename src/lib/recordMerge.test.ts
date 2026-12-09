@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mergeRecordChanges, RecordConflictError, recordVersion, sameValue } from './recordMerge';
+import {
+  applyConflictPicks,
+  mergeRecordChanges,
+  RecordConflictError,
+  recordVersion,
+  sameValue,
+} from './recordMerge';
 
 const base = { title: 'A', text: 'x', date: new Date('2026-01-01T00:00:00.000Z') };
 
@@ -72,5 +78,27 @@ describe('RecordConflictError', () => {
 describe('recordVersion', () => {
   it('is the ISO string with milliseconds', () => {
     expect(recordVersion(new Date('2026-01-01T00:00:00.123Z'))).toBe('2026-01-01T00:00:00.123Z');
+  });
+});
+
+describe('applyConflictPicks', () => {
+  const conflicts = [
+    { field: 'title', base: 'a', current: 'theirs', incoming: 'mine' },
+    { field: 'note', base: 'x', current: 'ntheirs', incoming: 'nmine' },
+  ];
+  it('takes the current value for theirs and rebases mine onto the current value', () => {
+    const r = applyConflictPicks(
+      { title: 'mine', note: 'nmine', other: 1 },
+      { title: 'a', note: 'x', other: 0 },
+      conflicts,
+      { title: 'theirs', note: 'mine' },
+    );
+    expect(r.values).toEqual({ title: 'theirs', note: 'nmine', other: 1 });
+    expect(r.base).toEqual({ title: 'a', note: 'ntheirs', other: 0 });
+  });
+  it('defaults an unpicked field to mine', () => {
+    const r = applyConflictPicks({ title: 'mine' }, { title: 'a' }, [conflicts[0]], {});
+    expect(r.values.title).toBe('mine');
+    expect(r.base.title).toBe('theirs');
   });
 });

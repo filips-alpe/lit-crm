@@ -3,6 +3,8 @@
   import { resolve } from '$app/paths';
   import TypeBadge from '$lib/components/TypeBadge.svelte';
   import AvatarImage from '$lib/components/AvatarImage.svelte';
+  import RecordConflict from '$lib/components/RecordConflict.svelte';
+  import type { RecordConflictMessage } from '$lib/forms/conflict';
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
   import { formatDate } from '$lib/utils/formatDate';
   import { getRecordOptions } from '$lib/forms/recordOptions';
@@ -27,6 +29,9 @@
   // svelte-ignore state_referenced_locally
   const { form: formData, enhance, message } = sf;
   const failure = $derived(($message as { error?: string } | undefined)?.error);
+  const conflict = $derived(
+    ($message as { conflict?: RecordConflictMessage } | undefined)?.conflict,
+  );
   const date = $derived(formatDate(record.createdAt));
   const readOnly = !!getRecordOptions().access?.readOnly;
   const canDelete = $derived(record.canWrite !== false && getRecordOptions().access !== undefined);
@@ -65,6 +70,11 @@
     {/if}
   </header>
 
+  {#if conflict}
+    {#key conflict}
+      <RecordConflict {sf} {conflict} />
+    {/key}
+  {/if}
   {#if failure}
     <p role="alert" class="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{failure}</p>
   {/if}

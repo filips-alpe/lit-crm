@@ -98,3 +98,27 @@ export class RecordConflictError extends Error {
     return this.current === null;
   }
 }
+
+/** Which side wins for a clashing field. */
+export type ConflictPick = 'mine' | 'theirs';
+
+/**
+ * Turn the editor's per-field choices into a resubmittable form: `values` are the form values
+ * to show (a field set to `theirs` takes the current value), `base` is the base to post with
+ * the new version (a field set to `mine` rebases onto the current value so the next merge
+ * treats it as the editor's change, not a clash). Fields without a pick default to `mine`.
+ */
+export function applyConflictPicks(
+  values: RecordFields,
+  base: RecordFields,
+  conflicts: FieldConflict[],
+  picks: Record<string, ConflictPick>,
+): { values: RecordFields; base: RecordFields } {
+  const nextValues = { ...values };
+  const nextBase = { ...base };
+  for (const c of conflicts) {
+    if (picks[c.field] === 'theirs') nextValues[c.field] = c.current;
+    else nextBase[c.field] = c.current;
+  }
+  return { values: nextValues, base: nextBase };
+}

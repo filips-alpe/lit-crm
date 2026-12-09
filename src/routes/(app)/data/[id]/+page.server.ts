@@ -13,7 +13,8 @@ import {
   type UpdateRecordInput,
 } from '$lib/server/repos/records';
 import {
-  buildRecordFormSchema,
+  buildRecordEditSchema,
+  editBaseJson,
   recordFormId,
   toSaveInput,
   valuesFromRecord,
@@ -26,11 +27,46 @@ import { buildRecordFormOptions } from '$lib/server/recordFormOptions';
 import { applyInvalidDateError, applyRecordRelationErrors } from '$lib/server/forms/relationErrors';
 import { AMOUNT_COLUMNS, withoutMaskedAmounts } from '$lib/fields/amounts';
 import { ForbiddenError } from '$lib/server/db/errors';
+import { RecordConflictError, recordVersion, type RecordFields } from '$lib/recordMerge';
+import type { RecordConflictMessage } from '$lib/forms/conflict';
 import * as m from '$lib/paraglide/messages.js';
 
 function parseLayout(raw: unknown): FormLayout {
   const parsed = layoutSchema.safeParse(raw);
   return parsed.success ? parsed.data : { fields: [] };
+}
+
+type LoadedRecord = NonNullable<Awaited<ReturnType<typeof getRecordById>>>;
+
+/** The edit form for a record, carrying the version and base values the save will check. */
+async function editForm(record: LoadedRecord, layout: FormLayout) {
+  const form = await superValidate(
+    {
+      ...valuesFromRecord(layout, record),
+      projectIds: record.projects.map((p) => p.projectId),
+    },
+    zod4(buildRecordEditSchema(layout)),
+    // Per-record form id: flipping the modal between letters mounts the next
+    // detail form before the previous one is gone, and same-schema forms would
+    // otherwise share superforms' schema-derived id.
+    { id: recordFormId(record.id) },
+  );
+  const meta = form.data as { _version?: string; _base?: string };
+  meta._version = recordVersion(record.updatedAt);
+  meta._base = editBaseJson(form.data);
+  return form;
+}
+
+function parseBase(raw: string | undefined): RecordFields | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as RecordFields)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export const load: PageServerLoad = async (event) => {
@@ -42,17 +78,7 @@ export const load: PageServerLoad = async (event) => {
   const layout = parseLayout(record.type.layout);
   // Amounts the user cannot see are neither validated nor saved.
   const formLayout = withoutMaskedAmounts(layout, record.amountsMasked);
-  // Per-record form id: flipping the modal between letters mounts the next
-  // detail form before the previous one is gone, and same-schema forms would
-  // otherwise share superforms' schema-derived id.
-  const form = await superValidate(
-    {
-      ...valuesFromRecord(formLayout, record),
-      projectIds: record.projects.map((p) => p.projectId),
-    },
-    zod4(buildRecordFormSchema(formLayout)),
-    { id: recordFormId(record.id) },
-  );
+  const form = await editForm(record, formLayout);
 
   // The correspondence thread this letter belongs to (its from↔to stack); empty
   // unless both endpoints are set. The letter renderer surfaces it. The map plots
@@ -102,12 +128,16 @@ export const actions: Actions = {
     if (!record) error(404, m.cozy_late_capybara_greet());
 
     const layout = withoutMaskedAmounts(parseLayout(record.type.layout), record.amountsMasked);
-    const form = await superValidate(event.request, zod4(buildRecordFormSchema(layout)), {
+    const form = await superValidate(event.request, zod4(buildRecordEditSchema(layout)), {
       id: recordFormId(record.id),
     });
     if (!form.valid) return fail(400, { form });
     if (!record.canWrite)
       return message(form, { error: m.best_slimy_barbel_peek() }, { status: 403 });
+    // The form carries the version it was loaded at; a save without one could overwrite blindly.
+    const meta = form.data as { _version?: string; _base?: string };
+    const expectedVersion = meta._version;
+    if (!expectedVersion) return fail(400, { form });
 
     const saveInput = toSaveInput(layout, form.data) as UpdateRecordInput;
     // Only an admin changes the creator (the database refuses it for everyone else).
@@ -129,14 +159,35 @@ export const actions: Actions = {
     }
 
     try {
-      await updateRecord(record.id, { ...saveInput, projectIds });
+      await updateRecord(
+        record.id,
+        { ...saveInput, projectIds },
+        { expectedVersion, base: parseBase(meta._base) },
+      );
     } catch (err) {
+      if (err instanceof RecordConflictError) {
+        const columns = new Map(layout.fields.map((f) => [f.writeTo, f.label]));
+        const conflict: RecordConflictMessage = {
+          deleted: err.deleted,
+          version:
+            err.current && err.current.updatedAt instanceof Date
+              ? recordVersion(err.current.updatedAt)
+              : null,
+          fields: err.conflicts
+            .filter((c) => columns.has(c.field))
+            .map((c) => ({ ...c, label: columns.get(c.field) ?? c.field })),
+        };
+        return message(form, { conflict }, { status: 409 });
+      }
       if (err instanceof ForbiddenError)
         return message(form, { error: m.best_slimy_barbel_peek() }, { status: 403 });
       if (!applyInvalidDateError(form, err)) throw err;
       return fail(400, { form });
     }
-    return message(form, { saved: true });
+    // Hand back the record as stored now (a merge may have pulled in someone else's changes),
+    // with its new version, so the next save is checked against what the editor sees.
+    const fresh = (await getRecordById(record.id)) ?? record;
+    return message(await editForm(fresh, layout), { saved: true });
   },
 
   delete: async (event) => {

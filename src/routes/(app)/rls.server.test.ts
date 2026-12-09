@@ -3,6 +3,7 @@ import { prismaOwner } from '$lib/prisma';
 import { runAs } from '$lib/server/db/context';
 import { makeWorld, type World } from '$lib/server/db/rls.testutil';
 import { actions, load } from './data/[id]/+page.server';
+import { recordVersion } from '$lib/recordMerge';
 import { load as listLoad } from './data/+page.server';
 import { load as adminLayout } from './admin/+layout.server';
 import { actions as adminUsers } from './admin/+page.server';
@@ -28,6 +29,8 @@ const ev = (id: string, user: U, form?: Record<string, string>) => {
     request: new Request('http://localhost/', { method: 'POST', body: fd }),
   } as never;
 };
+const versionOf = async (id: string) =>
+  recordVersion((await prismaOwner.record.findUniqueOrThrow({ where: { id } })).updatedAt);
 const asUser = <T>(u: U, fn: () => T | Promise<T>) => runAs(u.id, async () => await fn());
 
 describe('record pages under row-level security', () => {
@@ -66,8 +69,9 @@ describe('record pages under row-level security', () => {
     await expect(
       asUser(w.bob, () => actions.save(ev(w.r1.id, w.bob, { title: 'x' }))),
     ).rejects.toMatchObject({ status: 404 });
+    const _version = await versionOf(w.r1.id);
     const ok = await asUser(w.alice, () =>
-      actions.save(ev(w.r1.id, w.alice, { title: 'R1 edited', sum: '101' })),
+      actions.save(ev(w.r1.id, w.alice, { title: 'R1 edited', sum: '101', _version })),
     );
     expect(ok).not.toMatchObject({ status: expect.any(Number) });
     const row = await prismaOwner.record.findUniqueOrThrow({
@@ -84,8 +88,9 @@ describe('record pages under row-level security', () => {
       data: { level: 'WRITE' },
     });
     // the form no longer carries sum (it is masked): a required number field must not block the save
+    const _version = await versionOf(w.r2.id);
     const res = await asUser(w.dora, () =>
-      actions.save(ev(w.r2.id, w.dora, { title: 'R2 by dora' })),
+      actions.save(ev(w.r2.id, w.dora, { title: 'R2 by dora', _version })),
     );
     expect(res).not.toMatchObject({ status: expect.any(Number) });
     const row = await prismaOwner.record.findUniqueOrThrow({
