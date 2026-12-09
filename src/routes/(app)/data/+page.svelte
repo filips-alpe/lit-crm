@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto, preloadData, pushState } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -13,6 +13,7 @@
   import RecordListTable from './RecordListTable.svelte';
   import SavedFilterBar from './SavedFilterBar.svelte';
   import Modal from './Modal.svelte';
+  import RowStatusAction, { type RowStatusResult } from './RowStatusAction.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
   import { PAGE_SIZES, recordListParams } from '$lib/records/listQuery';
@@ -124,6 +125,26 @@
 
   const hasMore = $derived(rows.length < data.total && !exhausted);
 
+  // A row's Deactivate/Restore (LIT-23) refreshed the page data; rows scrolled in from later
+  // pages are not in it, so apply the outcome here: a deactivated row leaves the default list,
+  // under "show deleted" it stays with its new status.
+  let rowError = $state<string | null>(null);
+  async function rowStatusDone(result: RowStatusResult) {
+    await tick();
+    if ('error' in result) {
+      rowError =
+        result.error === 'forbidden' ? m.best_slimy_barbel_peek() : m.tame_left_myna_rest();
+      return;
+    }
+    rowError = null;
+    if (result.status === 'INACTIVE' && !data.includeDeleted) {
+      rows = rows.filter((r) => r.id !== result.id);
+    } else {
+      const updatedAt = new Date(result.version);
+      rows = rows.map((r) => (r.id === result.id ? { ...r, status: result.status, updatedAt } : r));
+    }
+  }
+
   async function loadMore() {
     if (loading || !hasMore) return;
     const mine = epoch;
@@ -205,6 +226,11 @@
       {m.stock_tidy_scallop_nurture()}
     </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    {#if row.canWrite}
+      <div class="absolute right-1 bottom-1 z-10 rounded bg-white/80">
+        <RowStatusAction {row} name={openLabel(row)} ondone={rowStatusDone} />
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -325,6 +351,15 @@
     </div>
   </div>
 
+  {#if rowError}
+    <p
+      role="alert"
+      class="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+    >
+      {rowError}
+    </p>
+  {/if}
+
   {#if data.view === 'table'}
     <RecordListTable
       {rows}
@@ -332,7 +367,11 @@
       hrefFor={(id) => resolve('/(app)/data/[id]', { id }) + page.url.search}
       onopen={openLink}
       {openLabel}
-    />
+    >
+      {#snippet actions(row)}
+        <RowStatusAction {row} name={openLabel(row)} ondone={rowStatusDone} />
+      {/snippet}
+    </RecordListTable>
   {:else if data.view === 'grid'}
     <div
       class="grid grid-flow-row-dense auto-rows-[7rem] grid-cols-1 gap-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10"

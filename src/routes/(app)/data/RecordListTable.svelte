@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts" generics="T extends TableRow">
+  import type { Snippet } from 'svelte';
   import TypeBadge from '$lib/components/TypeBadge.svelte';
   import ProjectChips from '$lib/components/ProjectChips.svelte';
   import { buildRendererProps } from '$lib/render/props';
@@ -28,12 +29,15 @@
     hrefFor,
     onopen,
     openLabel,
+    actions,
   }: {
     rows: T[];
     sortBy: SortBy;
     hrefFor: (id: string) => string;
     onopen: (e: MouseEvent, id: string) => void;
     openLabel: (row: T) => string;
+    /** Per-row controls (LIT-23 Deactivate/Restore) in a last column. */
+    actions?: Snippet<[T]>;
   } = $props();
 
   const columns = $derived(tableColumns(distinctTypes(rows).map((t) => t.layout)));
@@ -52,6 +56,11 @@
         {/each}
         <th scope="col" class="px-2 py-1 font-medium">{m.away_house_nils_type()}</th>
         <th scope="col" class="px-2 py-1 font-medium">{m.keen_that_weasel_link()}</th>
+        {#if actions}
+          <th scope="col" class="px-2 py-1 font-medium">
+            <span class="sr-only">{m.giant_any_termite_laugh()}</span>
+          </th>
+        {/if}
       </tr>
     </thead>
     <tbody class="divide-y divide-stone-100">
@@ -93,10 +102,16 @@
             <ProjectChips projects={buildRendererProps(row, row.type).projects} />
           </td>
           <td class="px-2 py-1 whitespace-nowrap text-stone-600">{row.creator?.name ?? ''}</td>
+          {#if actions}
+            <td class="px-2 py-1 text-right whitespace-nowrap">{@render actions(row)}</td>
+          {/if}
         </tr>
       {:else}
         <tr>
-          <td colspan={columns.length + 4} class="px-2 py-6 text-center text-sm text-stone-400">
+          <td
+            colspan={columns.length + (actions ? 5 : 4)}
+            class="px-2 py-6 text-center text-sm text-stone-400"
+          >
             {m.long_red_puma_agree()}
           </td>
         </tr>

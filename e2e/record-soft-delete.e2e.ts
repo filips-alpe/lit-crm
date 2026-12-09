@@ -115,4 +115,88 @@ test.describe('record soft delete', () => {
     await page.goto('/data?deleted=1');
     await expect(listRow(page, title)).toHaveCount(0);
   });
+
+  test('list and table rows deactivate and restore in place, keeping the URL (LIT-23 #1)', async ({
+    page,
+    db,
+  }) => {
+    const [alice, type] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { username: 'alice' } }),
+      db.type.findFirstOrThrow({ where: { code: 'invoice' } }),
+    ]);
+    const title = `Row action ${Date.now()}`;
+    const rec = await db.record.create({ data: { typeId: type.id, creatorId: alice.id, title } });
+    const statusOf = async () =>
+      (await db.record.findUniqueOrThrow({ where: { id: rec.id } })).status;
+    page.on('dialog', (d) => {
+      throw new Error(`unexpected ${d.type()} dialog: ${d.message()}`);
+    });
+
+    await loginAs(page, 'alice');
+    const listUrl = `/data?q=${encodeURIComponent(title)}&sort=old`;
+    await page.goto(listUrl);
+    const row = listRow(page, title);
+    await row.getByRole('button', { name: /^Deactivate / }).click();
+    await expect(row).toHaveCount(0);
+    await expect.poll(statusOf).toBe('INACTIVE');
+    expect(page.url()).toContain(listUrl);
+
+    // Under "show deleted" the faded row offers Restore, which keeps the row and the URL.
+    await page.goto(`${listUrl}&deleted=1`);
+    await expect(row).toHaveAttribute('data-deleted', '');
+    await row.getByRole('button', { name: /^Restore / }).click();
+    await expect(row).not.toHaveAttribute('data-deleted');
+    await expect.poll(statusOf).toBe('ACTIVE');
+    expect(page.url()).toContain(`${listUrl}&deleted=1`);
+    await expect(row.getByRole('button', { name: /^Deactivate / })).toBeVisible();
+
+    // The table view has the same control in its last column.
+    const tableUrl = `${listUrl}&deleted=1&view=table`;
+    await page.goto(tableUrl);
+    const tableRow = page
+      .getByTestId('record-list-table')
+      .locator('tbody tr')
+      .filter({
+        has: page.getByRole('button', { name: new RegExp(`^Deactivate .*${title}`) }),
+      });
+    await tableRow.getByRole('button', { name: /^Deactivate / }).click();
+    await expect(tableRow).toHaveCount(0);
+    const deletedRow = page
+      .getByTestId('record-list-table')
+      .locator('tbody tr[data-deleted]')
+      .filter({ has: page.getByRole('button', { name: new RegExp(`^Restore .*${title}`) }) });
+    await expect(deletedRow).toHaveCount(1);
+    await expect.poll(statusOf).toBe('INACTIVE');
+    expect(page.url()).toContain(tableUrl);
+    await deletedRow.getByRole('button', { name: /^Restore / }).click();
+    await expect.poll(statusOf).toBe('ACTIVE');
+  });
+
+  test('a stale row is refused in the page and nothing changes', async ({ page, db }) => {
+    const [alice, type] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { username: 'alice' } }),
+      db.type.findFirstOrThrow({ where: { code: 'invoice' } }),
+    ]);
+    const title = `Stale row ${Date.now()}`;
+    const rec = await db.record.create({ data: { typeId: type.id, creatorId: alice.id, title } });
+
+    await loginAs(page, 'alice');
+    await page.goto(`/data?q=${encodeURIComponent(title)}`);
+    const row = listRow(page, title);
+    await expect(row).toBeVisible();
+    // Someone else edits the record after the list loaded.
+    await db.record.update({ where: { id: rec.id }, data: { note: 'edited elsewhere' } });
+    await row.getByRole('button', { name: /^Deactivate / }).click();
+    await expect(page.getByRole('alert')).toContainText('changed since the list loaded');
+    expect((await db.record.findUniqueOrThrow({ where: { id: rec.id } })).status).toBe('ACTIVE');
+    await expect(row).toBeVisible();
+  });
+
+  test('a reader without write access gets no row actions', async ({ page }) => {
+    await loginAs(page, 'bob');
+    await page.goto(`/data?q=${encodeURIComponent('Shared invoice')}`);
+    const row = listRow(page, 'Shared invoice');
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('button', { name: /^Deactivate / })).toHaveCount(0);
+  });
 });

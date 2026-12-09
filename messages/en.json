@@ -420,5 +420,10 @@
   "busy_sound_cobra_work": "Restore {name}",
   "aloof_north_marlin_aim": "Deleted",
   "mean_equal_rook_charm": "Correspondent",
-  "pink_nice_badger_grip": "Someone else changed this saved filter; reload and try again."
+  "pink_nice_badger_grip": "Someone else changed this saved filter; reload and try again.",
+  "gray_candid_squid_kiss": "Deactivate",
+  "antsy_green_jannes_drip": "Deactivate {name}",
+  "many_alert_osprey_cure": "Restore {name}",
+  "tame_left_myna_rest": "This record changed since the list loaded. The list is refreshed; try again.",
+  "giant_any_termite_laugh": "Actions"
 }

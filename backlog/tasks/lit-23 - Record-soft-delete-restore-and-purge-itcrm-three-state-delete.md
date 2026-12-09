@@ -1,10 +1,10 @@
 ---
 id: LIT-23
 title: 'Record soft delete, restore and purge (itcrm three-state delete)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-12-09 12:00'
+updated_date: '2026-12-09 20:15'
 labels:
   - itcrm
   - records
@@ -29,7 +29,7 @@ Add the soft-delete path as a record capability: deactivate, restore, then purge
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Deactivate and Restore actions on the record page and list rows for users with WRITE; Delete on an ACTIVE record deactivates instead of destroying
+- [x] #1 Deactivate and Restore actions on the record page and list rows for users with WRITE; Delete on an ACTIVE record deactivates instead of destroying
 - [x] #2 A deactivated record is hidden from the default list and shown with a deleted style when 'show deleted' is on; its detail page says it is deleted and offers Restore and Purge
 - [x] #3 Purge (hard delete) is offered only for INACTIVE records and keeps the current cascade of project links and mentions
 - [x] #4 The status change appears in the record history panel with a readable label (deleted / restored)
@@ -44,5 +44,7 @@ Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there
 
 Built on branch `soft-delete` (BATON sessions 4 to 6): repo `deactivateRecord` / `restoreRecord` / `purgeRecord` (`deleteRecord` is gone), record page actions `delete` (deactivates) / `restore` / `purge`, deleted banner with Restore and an in-page Purge confirm, faded list rows under "show deleted", history labels "deleted the record" / "restored the record" (en/lv), rls-oracle soft-delete probes. e2e `e2e/record-soft-delete.e2e.ts` covers deactivate, the default list hiding it, "show deleted" listing it faded, banner, history labels, restore, purge cancel and confirm, and the project-link cascade.
 
-Left open (#1): list rows have no Deactivate / Restore buttons; the actions exist only on the record page. Rows only get the deleted style. Adding row actions is the remaining work before Done.
+(Closed below) Left open (#1): list rows had no Deactivate / Restore buttons; the actions exist only on the record page. Rows only get the deleted style. Adding row actions is the remaining work before Done.
+
+AC #1 (2026-12-09, baton session 1): `/data` list, grid and table rows show Deactivate (ACTIVE) or Restore (INACTIVE, under "show deleted") when the row's `canWrite` is set. `RowStatusAction.svelte` posts id + version to the list's own `deactivate`/`restore` actions (no redirect, so the URL with filters/page/sort stays); a stale version is a 409 shown in the page, a missing write grant a 403. Purge stays on the record page. Tests: `rowStatus.server.test.ts`, `RowStatusAction.svelte.test.ts`, table actions column, `e2e/record-soft-delete.e2e.ts` (row actions in list and table, stale row, reader without write).
 <!-- SECTION:NOTES:END -->

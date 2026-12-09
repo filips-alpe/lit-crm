@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRawSnippet } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import RecordListTable from './RecordListTable.svelte';
 
@@ -96,5 +97,27 @@ describe('RecordListTable', () => {
     expect(headers()[1]).toBe('Date');
     expect(document.querySelector('tbody')?.textContent).toContain('1778');
     expect(document.querySelector('tbody')?.textContent).toContain('Hidden');
+  });
+
+  it('renders the row actions snippet in a last column with a screen-reader header (LIT-23)', () => {
+    const actions = createRawSnippet((r: () => { id: string }) => ({
+      render: () => `<button type="submit">Deactivate ${r().id}</button>`,
+    }));
+    render(RecordListTable, {
+      ...props,
+      rows: [row('r1', letter), row('r2', letter)],
+      actions,
+    });
+    expect(headers().at(-1)).toBe('Actions');
+    const lastCells = [...document.querySelectorAll('tbody tr')].map((tr) =>
+      tr.querySelector('td:last-child')?.textContent?.trim(),
+    );
+    expect(lastCells).toEqual(['Deactivate r1', 'Deactivate r2']);
+  });
+
+  it('has no actions column when no actions snippet is given', () => {
+    render(RecordListTable, { ...props, rows: [row('r1', letter)] });
+    expect(headers()).not.toContain('Actions');
+    expect(document.querySelector('tbody button')).toBeNull();
   });
 });

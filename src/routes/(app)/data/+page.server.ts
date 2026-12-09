@@ -1,6 +1,14 @@
-import type { Actions, PageServerLoad } from './$types';
+import { fail } from '@sveltejs/kit';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import { requireUser } from '$lib/server/auth/requireUser';
-import { listRecords, listRecordTotals } from '$lib/server/repos/records';
+import {
+  deactivateRecord,
+  listRecords,
+  listRecordTotals,
+  restoreRecord,
+} from '$lib/server/repos/records';
+import { ForbiddenError } from '$lib/server/db/errors';
+import { RecordConflictError, recordVersion } from '$lib/recordMerge';
 import { listTypes } from '$lib/server/repos/types';
 import { resolveListTypes } from '$lib/server/recordListTypes';
 import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
@@ -109,4 +117,32 @@ export const actions: Actions = {
       return savedFilterFailure(e, { name });
     }
   },
+
+  /** Soft-delete a list row (LIT-23): guarded by the version the list showed. No redirect, so
+   *  the page keeps its URL (filters, page, sort). */
+  deactivate: (event) => rowStatusChange(event, 'INACTIVE'),
+
+  /** Undo a row's deactivation from the "show deleted" list (same checks). */
+  restore: (event) => rowStatusChange(event, 'ACTIVE'),
 };
+
+async function rowStatusChange(event: RequestEvent, status: 'ACTIVE' | 'INACTIVE') {
+  requireUser(event);
+  const form = await event.request.formData();
+  const id = field(form, 'id');
+  const expectedVersion = field(form, 'version');
+  if (!id || !expectedVersion) return fail(400, { rowStatus: { id, error: 'invalid' as const } });
+  try {
+    const change = status === 'INACTIVE' ? deactivateRecord : restoreRecord;
+    const updated = await change(id, { expectedVersion });
+    return {
+      rowStatus: { id, status: updated.status, version: recordVersion(updated.updatedAt) },
+    };
+  } catch (e) {
+    if (e instanceof RecordConflictError)
+      return fail(409, { rowStatus: { id, error: 'conflict' as const } });
+    if (e instanceof ForbiddenError)
+      return fail(403, { rowStatus: { id, error: 'forbidden' as const } });
+    throw e;
+  }
+}
