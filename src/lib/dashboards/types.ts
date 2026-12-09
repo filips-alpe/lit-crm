@@ -2,6 +2,7 @@ import type { Component } from 'svelte';
 import type { FormLayout } from '$lib/forms/layout';
 import type { Point } from '$lib/maps/projection';
 import type { RendererCreator, RendererProjectChip } from '$lib/render/props';
+import type { ReminderStripEntry } from '$lib/records/reminders';
 
 /** The signed-in user a dashboard is rendered for. */
 export interface DashboardUser {
@@ -159,6 +160,8 @@ export interface DashboardData {
 export interface DashboardProps {
   user: DashboardUser;
   data: DashboardData;
+  /** The reminders strip (LIT-28): earliest pending reminder per assignee, "All" first. */
+  reminders?: ReminderStripEntry[];
 }
 
 export type DashboardComponent = Component<DashboardProps>;

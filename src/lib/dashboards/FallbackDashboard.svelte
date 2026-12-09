@@ -1,6 +1,9 @@
 <script lang="ts">
   import * as m from '$lib/paraglide/messages.js';
+  import { resolve } from '$app/paths';
   import AvatarImage from '$lib/components/AvatarImage.svelte';
+  import ReminderStrip from '$lib/components/ReminderStrip.svelte';
+  import { reminderSearch } from '$lib/records/reminders';
   import {
     PersonList,
     RecordList,
@@ -12,7 +15,10 @@
   import type { DashboardProps } from './types';
 
   // Generic dashboard for any user without a bespoke one (see registry.ts).
-  let { user, data }: DashboardProps = $props();
+  let { user, data, reminders = [] }: DashboardProps = $props();
+
+  const reminderHref = (assigneeId: string | null) =>
+    resolve('/(app)/data') + reminderSearch(new URLSearchParams(), assigneeId);
 </script>
 
 <div class="mx-auto w-full max-w-5xl space-y-4 px-3 py-4 sm:px-0">
@@ -25,6 +31,8 @@
       {#if user.bio}<p class="text-sm text-stone-500">{user.bio}</p>{/if}
     </div>
   </header>
+
+  <ReminderStrip entries={reminders} hrefFor={reminderHref} />
 
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
     <StatTile label={m.vexed_late_cod_pinch()} value={data.total} color={user.color} />

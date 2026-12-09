@@ -4,6 +4,7 @@
   import { arrayFieldErrors, type FormLayout } from '$lib/forms/layout';
   import RecordField from '$lib/components/RecordField.svelte';
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
+  import AllDayToggle from '$lib/components/AllDayToggle.svelte';
   import { setRecordOptions, type RecordFormOptions } from '$lib/forms/recordOptions';
   import * as m from '$lib/paraglide/messages.js';
 
@@ -67,6 +68,7 @@
   {#each layout.fields as field (field.id)}
     <RecordField {sf} {field} />
   {/each}
+  <AllDayToggle {sf} />
   <div class="flex justify-end">
     <button
       type="submit"

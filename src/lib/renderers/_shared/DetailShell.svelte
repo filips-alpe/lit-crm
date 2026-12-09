@@ -7,6 +7,8 @@
   import RecordConflict from '$lib/components/RecordConflict.svelte';
   import type { RecordConflictMessage } from '$lib/forms/conflict';
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
+  import ScheduleBadge from '$lib/components/ScheduleBadge.svelte';
+  import AllDayToggle from '$lib/components/AllDayToggle.svelte';
   import { formatDate } from '$lib/utils/formatDate';
   import { getRecordOptions } from '$lib/forms/recordOptions';
   import { arrayFieldErrors } from '$lib/forms/layout';
@@ -110,6 +112,8 @@
       <span class="rounded bg-stone-200 px-1.5 py-0.5 text-xs text-stone-600"
         >{m.long_direct_rook_grace()}</span
       >
+    {:else if record.start != null}
+      <ScheduleBadge start={record.start} allDay={record.allDay} />
     {/if}
     {#if record.creator}
       <span title={record.creator.name} class="ml-auto shrink-0">
@@ -141,6 +145,8 @@
   </fieldset>
 
   {@render children()}
+
+  <AllDayToggle {sf} disabled={readOnly} />
 
   {#if !readOnly}
     <footer class="flex items-center justify-end gap-3 border-t border-stone-200 pt-3">

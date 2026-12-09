@@ -258,3 +258,33 @@ describe('arrayFieldErrors', () => {
     expect(arrayFieldErrors({ 0: ['x'] })).toEqual([]);
   });
 });
+
+describe('all-day toggle (LIT-28)', () => {
+  const start = { id: 's', label: 'Start', kind: 'date', writeTo: 'start' } as const;
+  const note = { id: 'n', label: 'Note', kind: 'text', writeTo: 'note' } as const;
+
+  it('a schedulable form carries allDay, default false', () => {
+    expect(recordFormDefaults({ fields: [start] }).allDay).toBe(false);
+    const parsed = buildRecordFormSchema({ fields: [start] }).parse({});
+    expect((parsed as Record<string, unknown>).allDay).toBe(false);
+  });
+
+  it('a non-schedulable form has no allDay', () => {
+    expect('allDay' in recordFormDefaults({ fields: [note] })).toBe(false);
+    const parsed = buildRecordFormSchema({ fields: [note] }).parse({ allDay: true });
+    expect('allDay' in (parsed as Record<string, unknown>)).toBe(false);
+  });
+
+  it('toSaveInput passes the toggle only for a schedulable layout', () => {
+    expect(toSaveInput({ fields: [start] }, { start: null, allDay: true }).allDay).toBe(true);
+    expect('allDay' in toSaveInput({ fields: [note] }, { note: 'x', allDay: true })).toBe(false);
+  });
+
+  it('valuesFromRecord reads the stored allDay for a schedulable layout', () => {
+    expect(valuesFromRecord({ fields: [start] }, { start: new Date(), allDay: true }).allDay).toBe(
+      true,
+    );
+    expect(valuesFromRecord({ fields: [start] }, { start: null, allDay: null }).allDay).toBe(false);
+    expect('allDay' in valuesFromRecord({ fields: [note] }, { allDay: true })).toBe(false);
+  });
+});

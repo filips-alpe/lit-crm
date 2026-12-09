@@ -215,6 +215,9 @@ export interface RendererDetailRecord {
   canWrite?: boolean;
   /** rendererId lets the generic detail show the type's own card as a live preview. */
   type: { code: string; color: string; iconSeed: string | null; rendererId: string | null };
+  /** LIT-28: the schedule (`start`, all-day) the detail header shows as upcoming/overdue. */
+  start?: Date | string | null;
+  allDay?: boolean;
 }
 
 /**
@@ -259,6 +262,8 @@ export function buildRendererDetailProps(
       amountsMasked: !!row.amountsMasked,
       canWrite: row.canWrite !== false,
       type: { ...base.type, rendererId: type.rendererId ?? null },
+      start: row.start instanceof Date || typeof row.start === 'string' ? row.start : null,
+      allDay: row.allDay === true,
     },
     thread: extra.thread,
     letters: extra.letters ?? [],

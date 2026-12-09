@@ -9,4 +9,8 @@
 </script>
 
 <PageTitle />
-<Dashboard user={data.dashboard.user} data={data.dashboard.data} />
+<Dashboard
+  user={data.dashboard.user}
+  data={data.dashboard.data}
+  reminders={data.dashboard.reminders}
+/>

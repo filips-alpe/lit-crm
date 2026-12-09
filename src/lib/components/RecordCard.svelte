@@ -4,6 +4,7 @@
   import ProjectChips from './ProjectChips.svelte';
   import type { RendererCreator, RendererTypeInput } from '$lib/render/props';
   import { recordView } from '$lib/render/recordView';
+  import ScheduleBadge from './ScheduleBadge.svelte';
   import * as m from '$lib/paraglide/messages.js';
 
   let {
@@ -26,6 +27,9 @@
     rendered,
     dateLabel,
   } = $derived(recordView(row, type, 'card'));
+
+  // LIT-28: only a pending (active) record with a start shows its schedule state.
+  const scheduled = $derived(row.status === 'ACTIVE' && row.start != null);
 </script>
 
 {#if fullBleed && RendererCard}
@@ -35,6 +39,13 @@
       projects={rendererProps.projects}
       class="pointer-events-none absolute bottom-1.5 left-1.5 z-20"
     />
+    {#if scheduled}
+      <ScheduleBadge
+        start={row.start}
+        allDay={row.allDay}
+        class="pointer-events-none absolute top-1.5 left-1.5 z-20"
+      />
+    {/if}
   </div>
 {:else}
   <div class="flex h-full flex-col overflow-hidden rounded border border-stone-200 bg-white">
@@ -77,6 +88,9 @@
         {/if}
       </div>
 
+      {#if scheduled}
+        <ScheduleBadge start={row.start} allDay={row.allDay} class="self-start" />
+      {/if}
       <ProjectChips projects={rendererProps.projects} class="mt-auto pt-1" />
 
       {#if row.status !== 'ACTIVE'}

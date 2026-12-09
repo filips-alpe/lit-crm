@@ -13,6 +13,8 @@
   import RecordListTable from './RecordListTable.svelte';
   import SavedFilterBar from './SavedFilterBar.svelte';
   import Modal from './Modal.svelte';
+  import ReminderStrip from '$lib/components/ReminderStrip.svelte';
+  import { isReminderSelected, reminderSearch } from '$lib/records/reminders';
   import RowStatusAction, { type RowStatusResult } from './RowStatusAction.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
@@ -262,6 +264,12 @@
   />
 
   <SavedFilterBar savedFilters={data.savedFilters} currentQuery={data.currentQuery} result={form} />
+
+  <ReminderStrip
+    entries={data.reminders}
+    hrefFor={(id) => page.url.pathname + reminderSearch(page.url.searchParams, id)}
+    selected={(id) => isReminderSelected(page.url.searchParams, id)}
+  />
 
   <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
     <span class="flex flex-wrap items-center gap-2">

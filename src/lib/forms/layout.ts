@@ -2,6 +2,7 @@ import { z, type ZodTypeAny } from 'zod';
 import { getFieldType } from '$lib/fields/registry';
 import type { FIELD_KINDS, Layout, ProjectRule } from '$lib/schemas/types';
 import * as m from '$lib/paraglide/messages.js';
+import { isSchedulable } from '$lib/records/schedule';
 
 export type FieldKind = (typeof FIELD_KINDS)[number];
 export type FormLayout = Layout;
@@ -72,6 +73,8 @@ function projectIdsSchema(rule: ProjectRule | undefined) {
 export function buildRecordFormSchema(layout: FormLayout) {
   return buildLayoutSchema(layout).extend({
     projectIds: projectIdsSchema(layout.projects),
+    // LIT-28: a schedulable type's form carries the all-day toggle (not a layout field).
+    ...(isSchedulable(layout) ? { allDay: z.boolean().default(false) } : {}),
   });
 }
 
@@ -95,7 +98,11 @@ export function editBaseJson(values: Record<string, unknown>): string {
 
 /** Form defaults for a new record: layout defaults plus an empty project list. */
 export function recordFormDefaults(layout: FormLayout): Record<string, unknown> {
-  return { ...defaultsFromLayout(layout), projectIds: [] };
+  return {
+    ...defaultsFromLayout(layout),
+    projectIds: [],
+    ...(isSchedulable(layout) ? { allDay: false } : {}),
+  };
 }
 
 export function toSaveInput(layout: FormLayout, data: Record<string, unknown>) {
@@ -106,6 +113,8 @@ export function toSaveInput(layout: FormLayout, data: Record<string, unknown>) {
     seen.add(f.writeTo);
     if (data[f.writeTo] !== undefined) out[f.writeTo] = data[f.writeTo];
   }
+  // The all-day toggle of a schedulable form; the schedule rules decide the stored value.
+  if (isSchedulable(layout) && typeof data.allDay === 'boolean') out.allDay = data.allDay;
   return out;
 }
 
@@ -129,6 +138,7 @@ export function valuesFromRecord(
       out[f.writeTo] = raw;
     }
   }
+  if (isSchedulable(layout)) out.allDay = record.allDay === true;
   return out;
 }
 

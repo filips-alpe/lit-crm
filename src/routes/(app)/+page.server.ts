@@ -3,6 +3,7 @@ import type { PageServerLoad } from './$types';
 import { extensionShell } from '$extensions/shell';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { loadDashboardData } from '$lib/server/repos/dashboard';
+import { loadReminderStrip } from '$lib/server/reminders';
 import type { DashboardUser } from '$lib/dashboards/types';
 
 export const load: PageServerLoad = async (event) => {
@@ -17,5 +18,6 @@ export const load: PageServerLoad = async (event) => {
     color: u.color,
     avatarSeed: u.avatarSeed,
   };
-  return { dashboard: { user, data: await loadDashboardData(user) } };
+  const [data, reminders] = await Promise.all([loadDashboardData(user), loadReminderStrip()]);
+  return { dashboard: { user, data, reminders } };
 };

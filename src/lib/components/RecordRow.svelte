@@ -2,6 +2,7 @@
   import TypeBadge from './TypeBadge.svelte';
   import AvatarImage from './AvatarImage.svelte';
   import ProjectChips from './ProjectChips.svelte';
+  import ScheduleBadge from './ScheduleBadge.svelte';
   import type { RendererCreator, RendererTypeInput } from '$lib/render/props';
   import { recordView } from '$lib/render/recordView';
   import * as m from '$lib/paraglide/messages.js';
@@ -26,12 +27,18 @@
     rendered,
     dateLabel,
   } = $derived(recordView(row, type, 'row'));
+
+  // LIT-28: only a pending (active) record with a start shows its schedule state.
+  const scheduled = $derived(row.status === 'ACTIVE' && row.start != null);
 </script>
 
 {#if fullBleed && RendererRow}
-  {#if rendererProps.projects.length}
+  {#if rendererProps.projects.length || scheduled}
     <div class="flex items-center gap-2">
       <div class="min-w-0 flex-1"><RendererRow {...rendererProps} /></div>
+      {#if scheduled}
+        <ScheduleBadge start={row.start} allDay={row.allDay} class="shrink-0" />
+      {/if}
       <ProjectChips projects={rendererProps.projects} class="shrink-0 pr-3" />
     </div>
   {:else}
@@ -67,6 +74,9 @@
         {/each}
       {/if}
 
+      {#if scheduled}
+        <ScheduleBadge start={row.start} allDay={row.allDay} />
+      {/if}
       {#if row.status !== 'ACTIVE'}
         <span class="rounded bg-stone-200 px-1.5 py-0.5 text-xs text-stone-600"
           >{m.long_direct_rook_grace()}</span

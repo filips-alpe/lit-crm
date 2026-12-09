@@ -15,6 +15,7 @@ import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
 import { listProjectOptions } from '$lib/server/repos/projects';
 import { HANDED_TO_PARAM } from '$lib/records/handOff';
 import { savedFilterQuery } from '$lib/records/savedFilters';
+import { loadReminderStrip } from '$lib/server/reminders';
 import { createSavedFilter } from '$lib/server/repos/savedFilters';
 import { field, readableSavedFilters, savedFilterFailure } from '../filters/savedFilterForm.server';
 import {
@@ -48,6 +49,7 @@ export const load: PageServerLoad = async (event) => {
     activeUsers,
     filterUsers,
     saved,
+    reminders,
   ] = await Promise.all([
     resolveListTypes(query),
     listTypes(),
@@ -56,6 +58,7 @@ export const load: PageServerLoad = async (event) => {
     searchUserOptions({ limit: FILTER_USER_LIMIT }),
     resolveUserOptions(filterUserIds),
     readableSavedFilters(),
+    loadReminderStrip(),
   ]);
   const userOptions = [
     ...activeUsers,
@@ -101,6 +104,7 @@ export const load: PageServerLoad = async (event) => {
     // LIT-21: the picker links to each saved query; the current one is what "save" stores.
     savedFilters: saved.map((f) => ({ id: f.id, name: f.name, query: f.query })),
     currentQuery: savedFilterQuery(url.searchParams),
+    reminders,
   };
 };
 

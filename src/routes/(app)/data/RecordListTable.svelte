@@ -15,6 +15,7 @@
   import type { Snippet } from 'svelte';
   import TypeBadge from '$lib/components/TypeBadge.svelte';
   import ProjectChips from '$lib/components/ProjectChips.svelte';
+  import ScheduleBadge from '$lib/components/ScheduleBadge.svelte';
   import { buildRendererProps } from '$lib/render/props';
   import { distinctTypes, tableCells, tableColumns } from '$lib/records/tableColumns';
   import type { SortBy } from '$lib/records/listQuery';
@@ -88,6 +89,9 @@
               <span>{row.type.code}</span>
             </a>
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
+            {#if row.status === 'ACTIVE' && row.start != null}
+              <ScheduleBadge start={row.start} allDay={row.allDay} class="ml-1" />
+            {/if}
           </td>
           <td class="px-2 py-1 whitespace-nowrap text-stone-600">
             {formatDate(sortBy === 'date' ? row.date : row.createdAt)}
