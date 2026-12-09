@@ -9,6 +9,7 @@
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
   import { formatDate } from '$lib/utils/formatDate';
   import { getRecordOptions } from '$lib/forms/recordOptions';
+  import { arrayFieldErrors } from '$lib/forms/layout';
   import type { RendererDetailProps } from '$lib/render/props';
   import * as m from '$lib/paraglide/messages.js';
 
@@ -28,7 +29,7 @@
 
   // enhance is a stable action from the parent-created superForm.
   // svelte-ignore state_referenced_locally
-  const { form: formData, enhance, message } = sf;
+  const { form: formData, errors, enhance, message } = sf;
   const failure = $derived(($message as { error?: string } | undefined)?.error);
   const conflict = $derived(
     ($message as { conflict?: RecordConflictMessage } | undefined)?.conflict,
@@ -47,6 +48,9 @@
 
   const selectedProjects = $derived(
     Array.isArray($formData.projectIds) ? ($formData.projectIds as string[]) : [],
+  );
+  const projectError = $derived(
+    arrayFieldErrors(($errors as Record<string, unknown>).projectIds)[0],
   );
 </script>
 
@@ -132,6 +136,7 @@
     <ProjectMultiselect
       selected={selectedProjects}
       onChange={(ids) => (($formData.projectIds as unknown) = ids)}
+      error={projectError}
     />
   </fieldset>
 

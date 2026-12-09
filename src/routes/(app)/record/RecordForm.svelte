@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { superForm, type SuperValidated } from 'sveltekit-superforms';
-  import type { FormLayout } from '$lib/forms/layout';
+  import { arrayFieldErrors, type FormLayout } from '$lib/forms/layout';
   import RecordField from '$lib/components/RecordField.svelte';
   import ProjectMultiselect from '$lib/components/ProjectMultiselect.svelte';
   import { setRecordOptions, type RecordFormOptions } from '$lib/forms/recordOptions';
@@ -26,13 +26,16 @@
 
   // svelte-ignore state_referenced_locally
   const sf = superForm(form, { dataType: 'json' });
-  const { form: formData, message, enhance: saveEnhance, submitting } = sf;
+  const { form: formData, errors, message, enhance: saveEnhance, submitting } = sf;
 
   const failure = $derived(($message as { error?: string } | undefined)?.error);
   const savedId = $derived(($message as { saved?: { id: string } } | undefined)?.saved?.id);
 
   const selectedProjects = $derived(
     Array.isArray($formData.projectIds) ? ($formData.projectIds as string[]) : [],
+  );
+  const projectError = $derived(
+    arrayFieldErrors(($errors as Record<string, unknown>).projectIds)[0],
   );
 </script>
 
@@ -45,6 +48,7 @@
   <ProjectMultiselect
     selected={selectedProjects}
     onChange={(ids) => (($formData.projectIds as unknown) = ids)}
+    error={projectError}
   />
   {#if failure}
     <p role="alert" class="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{failure}</p>

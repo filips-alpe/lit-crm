@@ -1,6 +1,6 @@
 import { z, type ZodTypeAny } from 'zod';
 import { getFieldType } from '$lib/fields/registry';
-import type { FIELD_KINDS, Layout } from '$lib/schemas/types';
+import type { FIELD_KINDS, Layout, ProjectRule } from '$lib/schemas/types';
 import * as m from '$lib/paraglide/messages.js';
 
 export type FieldKind = (typeof FIELD_KINDS)[number];
@@ -38,12 +38,40 @@ export function buildLayoutSchema(layout: FormLayout) {
   return z.object(shape);
 }
 
+/** The message for a project selection of `count` that breaks `rule`, or null when it fits. */
+export function projectRuleError(rule: ProjectRule | undefined, count: number): string | null {
+  if (rule === 'required' && count === 0) return m.large_full_haddock_endure();
+  if (rule === 'exactlyOne' && count !== 1) return m.born_active_bumblebee_walk();
+  return null;
+}
+
+/** The messages superforms holds for an array field: a plain list, or the array-level
+ *  `_errors` of its nested error object. */
+export function arrayFieldErrors(e: unknown): string[] {
+  if (Array.isArray(e)) return e.filter((x): x is string => typeof x === 'string');
+  if (e && typeof e === 'object' && '_errors' in e) return arrayFieldErrors(e._errors);
+  return [];
+}
+
+/** The universal project multiselect, checked against the type's project rule. A missing key
+ *  is read as an empty selection and still checked (`prefault` runs the default through it). */
+function projectIdsSchema(rule: ProjectRule | undefined) {
+  return z
+    .array(z.string())
+    .superRefine((ids, ctx) => {
+      const error = projectRuleError(rule, ids.length);
+      if (error) ctx.addIssue({ code: 'custom', message: error });
+    })
+    .prefault([]);
+}
+
 /** The full record-form schema: the type's layout fields plus the universal
  *  project multiselect (`projectIds`), which lives on every record form
- *  regardless of type and defaults to an empty selection. */
+ *  regardless of type, defaults to an empty selection and follows the layout's
+ *  `projects` rule. */
 export function buildRecordFormSchema(layout: FormLayout) {
   return buildLayoutSchema(layout).extend({
-    projectIds: z.array(z.string()).default([]),
+    projectIds: projectIdsSchema(layout.projects),
   });
 }
 

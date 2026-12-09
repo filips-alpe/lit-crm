@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  arrayFieldErrors,
   buildLayoutSchema,
+  buildRecordEditSchema,
   buildRecordFormSchema,
   defaultsFromLayout,
   editBaseJson,
@@ -103,6 +105,49 @@ describe('buildRecordFormSchema', () => {
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.projectIds).toEqual(['p1', 'p2']);
   });
+
+  const note = { id: 'a', label: 'A', kind: 'text', writeTo: 'note' } as const;
+  const projectIssue = (r: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
+    r.error?.issues.find((i) => i.path.join('.') === 'projectIds');
+
+  it('leaves projects optional when the layout sets no rule', () => {
+    expect(buildRecordFormSchema({ fields: [note] }).safeParse({}).success).toBe(true);
+    expect(
+      buildRecordFormSchema({ fields: [note], projects: 'optional' }).safeParse({}).success,
+    ).toBe(true);
+  });
+
+  it('requires at least one project on the projectIds field when the rule is required', () => {
+    const schema = buildRecordFormSchema({ fields: [note], projects: 'required' });
+    expect(projectIssue(schema.safeParse({ projectIds: [] }))).toBeDefined();
+    // A crafted post that leaves the key out is refused too.
+    expect(projectIssue(schema.safeParse({}))).toBeDefined();
+    expect(schema.safeParse({ projectIds: ['p1'] }).success).toBe(true);
+    expect(schema.safeParse({ projectIds: ['p1', 'p2'] }).success).toBe(true);
+  });
+
+  it('requires exactly one project when the rule is exactlyOne', () => {
+    const schema = buildRecordFormSchema({ fields: [note], projects: 'exactlyOne' });
+    expect(projectIssue(schema.safeParse({ projectIds: [] }))).toBeDefined();
+    expect(projectIssue(schema.safeParse({ projectIds: ['p1', 'p2'] }))).toBeDefined();
+    expect(schema.safeParse({ projectIds: ['p1'] }).success).toBe(true);
+  });
+
+  it('reports the project rule alongside other field errors', () => {
+    const schema = buildRecordFormSchema({
+      fields: [{ ...note, required: true }],
+      projects: 'required',
+    });
+    const r = schema.safeParse({ projectIds: [] });
+    expect(projectIssue(r)).toBeDefined();
+    expect(r.error?.issues.some((i) => i.path.join('.') === 'note')).toBe(true);
+  });
+
+  it('applies the rule to the edit form too', () => {
+    const schema = buildRecordEditSchema({ fields: [note], projects: 'exactlyOne' });
+    expect(projectIssue(schema.safeParse({ projectIds: [], _version: 'v' }))).toBeDefined();
+    expect(schema.safeParse({ projectIds: ['p1'], _version: 'v' }).success).toBe(true);
+  });
 });
 
 describe('recordFormDefaults', () => {
@@ -202,5 +247,14 @@ describe('editBaseJson', () => {
       _base: '{}',
     });
     expect(JSON.parse(json)).toEqual({ title: 'A', projectIds: ['p2', 'p1'] });
+  });
+});
+
+describe('arrayFieldErrors', () => {
+  it('reads a plain list or the array-level _errors, and nothing else', () => {
+    expect(arrayFieldErrors(['a'])).toEqual(['a']);
+    expect(arrayFieldErrors({ _errors: ['b'], 0: ['ignored'] })).toEqual(['b']);
+    expect(arrayFieldErrors(undefined)).toEqual([]);
+    expect(arrayFieldErrors({ 0: ['x'] })).toEqual([]);
   });
 });

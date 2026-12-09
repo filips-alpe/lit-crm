@@ -30,7 +30,10 @@ export const load: PageServerLoad = async (event) => {
   if (!selected) return { form: null, layout: null, typeId: null };
 
   const initial = recordFormDefaults(selected.layout);
-  const form = await superValidate(initial, zod4(buildRecordFormSchema(selected.layout)));
+  // A blank form shows no errors until it is posted (a required project or field is not yet wrong).
+  const form = await superValidate(initial, zod4(buildRecordFormSchema(selected.layout)), {
+    errors: false,
+  });
   const options = await buildRecordFormOptions(selected.layout, {
     values: form.data as Record<string, unknown>,
     // Only an admin picks the author of a new record; everyone else is the creator.

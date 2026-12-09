@@ -39,5 +39,12 @@ export async function buildRecordFormOptions(
     resolveRecordOptions(selectedIds(layout, 'record', values)),
     listProjectOptions(),
   ]);
-  return { users, records, projects, excludeRecordId: opts.excludeRecordId, access: opts.access };
+  return {
+    users,
+    records,
+    projects,
+    projectRule: layout.projects,
+    excludeRecordId: opts.excludeRecordId,
+    access: opts.access,
+  };
 }

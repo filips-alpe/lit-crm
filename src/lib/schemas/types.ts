@@ -28,12 +28,18 @@ const layoutFieldSchema = z.object({
   defaultValue: z.unknown().optional(),
 });
 
+/** How many projects a record of the type must carry (LIT-25). Absent means
+ *  `optional`, so layouts saved before the rule existed are unchanged. */
+export const PROJECT_RULES = ['optional', 'required', 'exactlyOne'] as const;
+export type ProjectRule = (typeof PROJECT_RULES)[number];
+
 export const layoutSchema = z
   .object({
     fields: z
       .array(layoutFieldSchema)
       .min(1, { error: () => m.quaint_next_chipmunk_earn() })
       .max(50),
+    projects: z.enum(PROJECT_RULES).optional(),
   })
   // The builder only offers a kind's own columns, but the layout arrives as
   // client JSON: a crafted `writeTo` (id, status, typeId…) would otherwise flow

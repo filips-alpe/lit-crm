@@ -55,4 +55,21 @@ describe('ProjectMultiselect', () => {
     });
     expect(document.querySelector('button')).toBeNull();
   });
+
+  it('marks the legend when the type requires projects and shows the rule error', async () => {
+    render(ProjectMultiselect, {
+      props: { selected: [], onChange: () => {}, error: 'Choose at least one project' },
+      context: recordOptionsContext({ ...OPTIONS, projectRule: 'required' }),
+    });
+    expect(document.querySelector('legend')?.textContent).toContain('*');
+    const alert = document.querySelector('[role=alert]');
+    expect(alert?.textContent).toBe('Choose at least one project');
+    expect(document.querySelector('fieldset')?.getAttribute('aria-describedby')).toBe(alert?.id);
+  });
+
+  it('leaves the legend unmarked and shows no error for an optional type', () => {
+    renderMultiselect([]);
+    expect(document.querySelector('legend')?.textContent).not.toContain('*');
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
 });

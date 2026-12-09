@@ -257,6 +257,41 @@ describe('/data/[id] save action', () => {
     }
   });
 
+  it("holds an edit to the type's project rule with a field error on projectIds", async () => {
+    const user = await makeUser();
+    const type = await addType({
+      code: `RQE-${Date.now()}`,
+      layout: { ...textLayout, projects: 'exactlyOne' },
+    });
+    const rec = await createRecord({ typeId: type.id, note: 'n' });
+    const p = await prisma.project.create({
+      data: { code: `rqe-${Date.now()}-${Math.random()}` },
+    });
+
+    const refused = (await actions.save(
+      postEvent(`/data/${rec.id}`, rec.id, user, {
+        title: 'No project',
+        _version: await versionOf(rec.id),
+      }),
+    )) as { status: number; data: { form: { errors: { projectIds?: unknown } } } };
+    expect(refused.status).toBe(400);
+    expect(refused.data.form.errors.projectIds).toBeDefined();
+    expect((await getRecordById(rec.id))?.title).not.toBe('No project');
+
+    const url = `/data/${rec.id}`;
+    const fd = new FormData();
+    fd.set('title', 'One project');
+    fd.set('_version', await versionOf(rec.id));
+    fd.append('projectIds', p.id);
+    await actions.save({
+      url: new URL(url, 'http://localhost'),
+      params: { id: rec.id },
+      locals: { user },
+      request: new Request('http://localhost' + url, { method: 'POST', body: fd }),
+    } as never);
+    expect((await getRecordById(rec.id))?.title).toBe('One project');
+  });
+
   it('replaces the project membership on save', async () => {
     const user = await makeUser();
     const type = await addType({ code: 'PJUPD', layout: textLayout });

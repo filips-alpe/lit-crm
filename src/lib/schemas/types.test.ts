@@ -154,6 +154,28 @@ describe('typeSchema layout validation', () => {
   });
 });
 
+describe('layout projects rule', () => {
+  const fields = [{ id: 'a', label: 'A', kind: 'text', writeTo: 'note' }];
+
+  it('keeps an existing layout without a rule unchanged (no default added)', () => {
+    const r = layoutSchema.safeParse({ fields });
+    expect(r.success).toBe(true);
+    expect(r.data).not.toHaveProperty('projects');
+  });
+
+  it('accepts optional, required and exactlyOne', () => {
+    for (const projects of ['optional', 'required', 'exactlyOne']) {
+      const r = layoutSchema.safeParse({ fields, projects });
+      expect(r.success).toBe(true);
+      expect(r.data?.projects).toBe(projects);
+    }
+  });
+
+  it('rejects an unknown rule', () => {
+    expect(layoutSchema.safeParse({ fields, projects: 'many' }).success).toBe(false);
+  });
+});
+
 describe('recipientColumn', () => {
   it('returns "to" when the layout has a field writing to `to`', () => {
     const col = recipientColumn({

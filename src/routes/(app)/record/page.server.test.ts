@@ -223,6 +223,71 @@ describe('/record save action', () => {
     expect(await prisma.record.count({ where: { typeId: type.id } })).toBe(0);
   });
 
+  describe('required-project layout option', () => {
+    type SaveFail = {
+      status: number;
+      data: { form: { errors: { projectIds?: unknown } } };
+    };
+    async function post(typeId: string, user: { id: string }, projectIds: string[]) {
+      const url = `/record?type=${typeId}`;
+      const fd = new FormData();
+      fd.set('note', 'x');
+      for (const id of projectIds) fd.append('projectIds', id);
+      return (await actions.save({
+        url: new URL(url, 'http://localhost'),
+        locals: { user },
+        request: new Request('http://localhost' + url, { method: 'POST', body: fd }),
+      } as never)) as SaveFail;
+    }
+    const project = () =>
+      prisma.project.create({ data: { code: `rq-${Date.now()}-${Math.random()}` } });
+    const note = { id: 'n', label: 'Note', kind: 'text' as const, writeTo: 'note' as const };
+
+    it('refuses a record without a project when the type requires one, on the project field', async () => {
+      const user = await makeUser();
+      const type = await addType({
+        code: `RQ-${Date.now()}`,
+        layout: { fields: [note], projects: 'required' },
+      });
+      const result = await post(type.id, user, []);
+      expect(result.status).toBe(400);
+      expect(result.data.form.errors.projectIds).toBeDefined();
+      expect(await prisma.record.count({ where: { typeId: type.id } })).toBe(0);
+
+      const p = await project();
+      await post(type.id, user, [p.id]);
+      expect(await prisma.record.count({ where: { typeId: type.id } })).toBe(1);
+    });
+
+    it('refuses two projects when the type wants exactly one', async () => {
+      const user = await makeUser();
+      const type = await addType({
+        code: `RQ1-${Date.now()}`,
+        layout: { fields: [note], projects: 'exactlyOne' },
+      });
+      const [p1, p2] = [await project(), await project()];
+      const result = await post(type.id, user, [p1.id, p2.id]);
+      expect(result.status).toBe(400);
+      expect(result.data.form.errors.projectIds).toBeDefined();
+      await post(type.id, user, [p1.id]);
+      expect(await prisma.record.count({ where: { typeId: type.id } })).toBe(1);
+    });
+
+    it('does not flag the empty project selection when the form first loads', async () => {
+      const user = await makeUser();
+      const type = await addType({
+        code: `RQL-${Date.now()}`,
+        layout: { fields: [note], projects: 'required' },
+      });
+      const data = (await load(loadEvent(`/record?type=${type.id}`, user))) as {
+        form: { errors: { projectIds?: unknown } };
+        options: { projectRule?: string };
+      };
+      expect(data.form.errors.projectIds).toBeUndefined();
+      expect(data.options.projectRule).toBe('required');
+    });
+  });
+
   it('defaults the creator to the logged-in user when the form omits one', async () => {
     const user = await makeUser();
     const type = await addType({

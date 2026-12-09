@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import type { ProjectRule } from '$lib/schemas/types';
 
 /** A selectable person for a `user` relation field. */
 export interface UserOption {
@@ -32,6 +33,8 @@ export interface RecordFormOptions {
   /** Only the records the form already references, as above. */
   records: RecordOption[];
   projects: ProjectOption[];
+  /** The type's project rule (layout `projects`); absent means optional. */
+  projectRule?: ProjectRule;
   /** The record being edited, so its own picker never offers it for self-link. */
   excludeRecordId?: string;
   /** What the viewer may do with this form (set by the server, enforced by the database). */

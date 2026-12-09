@@ -2,7 +2,7 @@
   import { resolve } from '$app/paths';
   import { superForm, type SuperValidated } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
-  import { typeSchema } from '$lib/schemas/types';
+  import { PROJECT_RULES, typeSchema } from '$lib/schemas/types';
   import type { z } from 'zod';
   import FormBuilder from '$lib/forms/FormBuilder.svelte';
   import FieldSuggestions from '$lib/forms/FieldSuggestions.svelte';
@@ -67,6 +67,18 @@
   ]);
 
   const accent = $derived($formData.color ?? '#78716c');
+
+  // The project rule lives on the layout. `optional` is stored as absent, so a type
+  // saved before the rule existed keeps the same layout.
+  function setProjectRule(value: string) {
+    const layout = $formData.layout as FormLayout | null;
+    if (!layout) return;
+    const rule = PROJECT_RULES.find((r) => r === value);
+    const next: FormLayout = { ...layout };
+    if (rule && rule !== 'optional') next.projects = rule;
+    else delete next.projects;
+    $formData.layout = next;
+  }
 </script>
 
 <nav
@@ -118,6 +130,19 @@
           >
             <FormBuilder bind:layout={$formData.layout as FormLayout} bind:hasBadDefault />
           </div>
+
+          <label class="mt-3 flex items-center gap-3 px-1 text-sm">
+            <span>{m.key_livid_lizard_embrace()}</span>
+            <select
+              class="select-bordered select w-auto select-sm"
+              value={($formData.layout as FormLayout).projects ?? 'optional'}
+              onchange={(e) => setProjectRule(e.currentTarget.value)}
+            >
+              <option value="optional">{m.civil_deft_owl_lock()}</option>
+              <option value="required">{m.short_fancy_dolphin_transform()}</option>
+              <option value="exactlyOne">{m.major_tiny_stork_bloom()}</option>
+            </select>
+          </label>
 
           {#if mode === 'edit'}
             <TypeLayoutWarnings

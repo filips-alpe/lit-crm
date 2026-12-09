@@ -5,9 +5,15 @@
 
   // The universal project field: a chip toggles membership. Reads the project
   // list from the record-options context; the selection is owned by the form.
-  let { selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void } = $props();
+  // The type's project rule (from the same context) marks the legend; `error` is
+  // the form's message for the selection.
+  let {
+    selected,
+    onChange,
+    error,
+  }: { selected: string[]; onChange: (ids: string[]) => void; error?: string } = $props();
 
-  const { projects } = getRecordOptions();
+  const { projects, projectRule = 'optional' } = getRecordOptions();
 
   function toggle(id: string) {
     if (selected.includes(id)) onChange(selected.filter((s) => s !== id));
@@ -15,9 +21,16 @@
   }
 </script>
 
-{#if projects.length}
-  <fieldset class="flex flex-col gap-1">
-    <legend class="text-xs font-medium text-stone-600">{m.tiny_few_skunk_sail()}</legend>
+{#if projects.length || error}
+  <fieldset
+    class="flex flex-col gap-1"
+    aria-describedby={error ? 'project-multiselect-error' : undefined}
+  >
+    <legend class="text-xs font-medium text-stone-600">
+      {m.tiny_few_skunk_sail()}{#if projectRule !== 'optional'}<span aria-hidden="true"
+          >&nbsp;*</span
+        >{/if}
+    </legend>
     <div class="flex flex-wrap gap-1.5">
       {#each projects as p (p.id)}
         {@const on = selected.includes(p.id)}
@@ -37,5 +50,8 @@
         </button>
       {/each}
     </div>
+    {#if error}
+      <p id="project-multiselect-error" role="alert" class="text-xs text-red-700">{error}</p>
+    {/if}
   </fieldset>
 {/if}
