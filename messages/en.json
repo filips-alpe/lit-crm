@@ -452,5 +452,11 @@
   "weak_sunny_jackdaw_shine": "Enter a template name of up to 80 characters",
   "sea_alive_kitten_fold": "This record cannot be saved as a template",
   "fit_giant_squirrel_radiate": "From template",
-  "factual_nice_herring_drip": "No template"
+  "factual_nice_herring_drip": "No template",
+  "active_seemly_sloth_support": "Export",
+  "simple_spare_starfish_dazzle": "CSV (.csv)",
+  "upper_sour_liger_enchant": "Excel (.xlsx)",
+  "zesty_last_larva_cheer": "Export is limited to {cap} records; this list has {count}. Narrow the filters to export it.",
+  "front_dry_fireant_hack": "amounts withheld for {masked} records",
+  "main_civil_opossum_wish": "Unknown export format"
 }

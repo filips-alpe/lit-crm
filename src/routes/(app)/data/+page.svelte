@@ -12,6 +12,7 @@
   import RecordListTotals from './RecordListTotals.svelte';
   import RecordListTable from './RecordListTable.svelte';
   import SavedFilterBar from './SavedFilterBar.svelte';
+  import ExportMenu from './ExportMenu.svelte';
   import Modal from './Modal.svelte';
   import ReminderStrip from '$lib/components/ReminderStrip.svelte';
   import { isReminderSelected, reminderSearch } from '$lib/records/reminders';
@@ -274,6 +275,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
     <span class="flex flex-wrap items-center gap-2">
       <RecordListTotals totals={data.totals} />
+      <ExportMenu search={page.url.searchParams} count={data.totals.count} />
       {#if data.correspondentFilter}
         <!-- href is the current route with a modified query string, which resolve() can't express -->
         <!-- eslint-disable svelte/no-navigation-without-resolve -->

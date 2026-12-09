@@ -225,6 +225,17 @@ A template is an ordinary record of the built-in `record-template` type (a syste
 
 Because it is a record, the usual rules apply: private to its creator, shared by grants (a `hideAmounts` grant hides the amounts), the owner rule unchanged, and the gateway sees nothing of it. The `system` flag keeps templates out of the default list, search, totals and dashboards; choosing `record-template` in the `/data` type filter is the "templates" filter. Saving a template skips required-field validation (only the label is required). The new-record form lists the templates whose `typeId` is the chosen type and prefills the layout fields and project links, dropping fields the layout no longer has and projects the user cannot read.
 
+## Export (CSV and XLSX)
+
+The Export menu on `/data` downloads the list as it is filtered and sorted: it links to `/data/export?<the list's params>&format=csv|xlsx` (paging dropped). The server re-parses the params with the list's parser and reads the records with the list's WHERE and order in keyset pages of 500 through the scoped client (`src/lib/server/export/recordExport.ts`), so an export holds exactly the rows the signed-in user's list shows (RLS, hidden records, the owner rule). The file is streamed, never built in memory.
+
+- **Columns.** One type filtered: that type's layout fields, labelled and ordered as in the layout. Several or all types: the layout fields every type shares, then Type, Creator, Assignee, Projects, Created.
+- **Values.** Dates are ISO (`2026-12-10`), numbers plain (`12.5`, no grouping or currency), lists joined with `|`.
+- **Amounts** come only through the amount door. A record whose amounts the reader may not see has empty amount cells (never 0), and the amount column headers say how many records were withheld.
+- **CSV** is UTF-8 with a byte-order mark. The delimiter follows the UI language: `;` for Latvian (where Excel expects `,` as the decimal separator), `,` for English. Text that a spreadsheet would run as a formula (`=`, `+`, `@`, `-` not followed by a digit) gets a leading `'`.
+- **XLSX** is written row by row with exceljs' streaming `WorkbookWriter`, one sheet; numbers are number cells, text is never a formula.
+- **Cap: 20 000 rows** (`EXPORT_ROW_CAP` in `src/lib/records/export/limits.ts`). Above it the menu shows a message instead of the downloads, and the endpoint answers 413 before streaming anything; narrow the filters to export.
+
 ## Translations
 
 Message keys are `humanId()` values from `@inlang/sdk`. Add each key to every file in `messages/`, then use it as `m.<id>()`:

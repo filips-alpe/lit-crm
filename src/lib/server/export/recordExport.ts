@@ -17,6 +17,9 @@ import {
   type ExportType,
   type MixedHeaders,
 } from '$lib/records/export/columns';
+import { EXPORT_ROW_CAP } from '$lib/records/export/limits';
+
+export { EXPORT_ROW_CAP };
 
 /**
  * LIT-27: the record source of a list export. One parsed `/data` query in, the columns
@@ -25,8 +28,6 @@ import {
  * Format writers (CSV, XLSX) only turn its cells into bytes; LIT-17 can reuse it.
  */
 
-/** Most rows an export may carry; above it the export is refused before streaming. */
-export const EXPORT_ROW_CAP = 20_000;
 /** Records read per database round trip. */
 export const EXPORT_BATCH_SIZE = 500;
 

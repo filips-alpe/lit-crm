@@ -452,5 +452,11 @@
   "weak_sunny_jackdaw_shine": "Ievadiet veidnes nosaukumu līdz 80 rakstzīmēm",
   "sea_alive_kitten_fold": "Šo ierakstu nevar saglabāt kā veidni",
   "fit_giant_squirrel_radiate": "No veidnes",
-  "factual_nice_herring_drip": "Bez veidnes"
+  "factual_nice_herring_drip": "Bez veidnes",
+  "active_seemly_sloth_support": "Eksportēt",
+  "simple_spare_starfish_dazzle": "CSV (.csv)",
+  "upper_sour_liger_enchant": "Excel (.xlsx)",
+  "zesty_last_larva_cheer": "Eksports ir ierobežots līdz {cap} ierakstiem; šajā sarakstā ir {count}. Sašauriniet filtrus, lai to eksportētu.",
+  "front_dry_fireant_hack": "summas slēptas {masked} ierakstiem",
+  "main_civil_opossum_wish": "Nezināms eksporta formāts"
 }
