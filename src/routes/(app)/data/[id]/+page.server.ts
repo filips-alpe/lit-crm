@@ -151,6 +151,7 @@ export const actions: Actions = {
       {
         creatorId: saveInput.creatorId,
         assigneeId: saveInput.assigneeId,
+        ownerId: saveInput.ownerId,
         recordId: saveInput.recordId,
         projectIds,
       },

@@ -779,6 +779,7 @@ describe('validateRecordRelations', () => {
       creatorId: 'notFound',
       assigneeId: 'notFound',
     });
+    expect(await validateRecordRelations({ ownerId: 'nope' })).toEqual({ ownerId: 'notFound' });
   });
 
   it('flags a recordId that does not resolve to an active record', async () => {

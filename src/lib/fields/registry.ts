@@ -46,7 +46,7 @@ const CURRENCY_COLUMNS = new Set(['sum', 'total']);
 
 // Every scalar string column on Record. A location field stores a `"lat,lng"`
 // string, so it may write to any of these — not just the geo columns. The
-// relation foreign keys (creatorId/assigneeId/recordId) and the `references`
+// relation foreign keys (creatorId/assigneeId/ownerId/recordId) and the `references`
 // String[] are owned by their own kinds and intentionally excluded.
 const STRING_COLUMNS = [
   'note',
@@ -58,6 +58,7 @@ const STRING_COLUMNS = [
   'to',
   'fromGeo',
   'toGeo',
+  'footNote',
 ] as const;
 
 function formatText(_writeTo: string, value: unknown): FormattedFieldValue {
@@ -127,7 +128,7 @@ function formatRelation(): FormattedFieldValue {
 export const FIELD_TYPES: Record<FieldKind, FieldType> = {
   text: {
     kind: 'text',
-    columns: ['note', 'title', 'description', 'text', 'unit', 'from', 'to'],
+    columns: ['note', 'title', 'description', 'text', 'unit', 'from', 'to', 'footNote'],
     format: formatText,
     schema: () => z.string().max(FIELD_LIMITS.text),
   },
@@ -178,8 +179,9 @@ export const FIELD_TYPES: Record<FieldKind, FieldType> = {
   },
   user: {
     kind: 'user',
-    // Foreign-key columns on Record that point at a User.
-    columns: ['creatorId', 'assigneeId'],
+    // Foreign-key columns on Record that point at a User. `ownerId` (LIT-25) makes the
+    // record visible to that user alone.
+    columns: ['creatorId', 'assigneeId', 'ownerId'],
     format: formatRelation,
     schema: () => z.string().max(FIELD_LIMITS.id),
   },

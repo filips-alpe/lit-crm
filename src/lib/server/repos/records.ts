@@ -48,9 +48,11 @@ export const recordInclude = {
 export interface UpdateRecordInput {
   creatorId?: string | null;
   assigneeId?: string | null;
+  ownerId?: string | null;
   recordId?: string | null;
   projectIds?: string[];
   note?: string | null;
+  footNote?: string | null;
   references?: string[];
   sum?: number | null;
   hours?: number | null;
@@ -377,7 +379,7 @@ function projectLinks(projectIds: string[]) {
  *  referenced row doesn't exist (or is inactive), or — for `recordId` only — it
  *  points at the record itself. */
 export type RecordRelationErrors = Partial<
-  Record<'creatorId' | 'assigneeId' | 'recordId' | 'projectIds', 'notFound' | 'self'>
+  Record<'creatorId' | 'assigneeId' | 'ownerId' | 'recordId' | 'projectIds', 'notFound' | 'self'>
 >;
 
 /**
@@ -391,6 +393,7 @@ export async function validateRecordRelations(
   input: {
     creatorId?: string | null;
     assigneeId?: string | null;
+    ownerId?: string | null;
     recordId?: string | null;
     projectIds?: string[] | null;
   },
@@ -398,7 +401,9 @@ export async function validateRecordRelations(
 ): Promise<RecordRelationErrors | null> {
   const errors: RecordRelationErrors = {};
 
-  const userIds = [input.creatorId, input.assigneeId].filter((v): v is string => !!v);
+  const userIds = [input.creatorId, input.assigneeId, input.ownerId].filter(
+    (v): v is string => !!v,
+  );
   if (userIds.length) {
     const found = await prisma.user.findMany({
       where: { id: { in: userIds }, status: 'ACTIVE' },
@@ -407,6 +412,7 @@ export async function validateRecordRelations(
     const foundIds = new Set(found.map((u) => u.id));
     if (input.creatorId && !foundIds.has(input.creatorId)) errors.creatorId = 'notFound';
     if (input.assigneeId && !foundIds.has(input.assigneeId)) errors.assigneeId = 'notFound';
+    if (input.ownerId && !foundIds.has(input.ownerId)) errors.ownerId = 'notFound';
   }
 
   if (input.recordId) {
@@ -433,13 +439,14 @@ export async function validateRecordRelations(
 }
 
 export async function createRecord(input: CreateRecordInput) {
-  const { typeId, creatorId, assigneeId, recordId, projectIds } = input;
+  const { typeId, creatorId, assigneeId, ownerId, recordId, projectIds } = input;
   // `type: { connect }` forces Prisma's checked create input, so every relation
   // FK must use the connect form (scalar `assigneeId`/`recordId` are rejected there).
   const data = {
     type: { connect: { id: typeId } },
     ...(creatorId ? { creator: { connect: { id: creatorId } } } : {}),
     ...(assigneeId ? { assignee: { connect: { id: assigneeId } } } : {}),
+    ...(ownerId ? { owner: { connect: { id: ownerId } } } : {}),
     ...(recordId ? { record: { connect: { id: recordId } } } : {}),
     ...(projectIds?.length ? { projects: { create: projectLinks(projectIds) } } : {}),
     ...writableColumns(input),
@@ -555,11 +562,12 @@ async function writeRecord(
   const rest: UpdateRecordInput = { ...input };
   if (access.amountsMasked) for (const col of AMOUNT_COLUMNS) delete rest[col];
 
-  const { projectIds, creatorId, assigneeId, recordId } = rest;
+  const { projectIds, creatorId, assigneeId, ownerId, recordId } = rest;
   const scalars: RecordFields = {
     // Relation FKs are written as scalars on update (null clears the link).
     ...(creatorId !== undefined ? { creatorId } : {}),
     ...(assigneeId !== undefined ? { assigneeId } : {}),
+    ...(ownerId !== undefined ? { ownerId } : {}),
     ...(recordId !== undefined ? { recordId } : {}),
     ...writableColumns(rest),
     // Status is never client input (not a registry column); only deactivate/restore set it.

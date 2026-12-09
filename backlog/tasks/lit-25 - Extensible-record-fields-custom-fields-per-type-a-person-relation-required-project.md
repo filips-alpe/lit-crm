@@ -1,8 +1,6 @@
 ---
 id: LIT-25
-title: >-
-  Extensible record fields: custom fields per type, a person relation, required
-  project
+title: Owner and footNote record columns, required project
 status: To Do
 assignee: []
 created_date: '2026-11-20 15:52'
@@ -24,26 +22,33 @@ type: feature
 ordinal: 21000
 ---
 
+
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Foundation ticket: without it the itcrm record cannot be represented as a lit-crm type.
+Slimmed by the owner on 2026-12-09 (decision-recorded under backlog/decisions). The JSONB / unlimited-custom-fields design is dropped: types make do with the fixed record columns, and a new kind of record is a new type, not new storage.
 
-An itcrm record carries 8 free-text fields (IDDoc, TextOrder, TextType, PlaceTaken, PlaceDone, Note, BookNote, PriceNote), 3 amounts, 4 dates, 3 user references (operator, person IDPerson, reminder assignee RemindTo), exactly one required order and one required type. A lit-crm `Record` has a fixed pool of 7 string columns (note, title, description, text, unit, from, to; fromGeo/toGeo accept only "lat,lng"), and `layoutSchema` rejects any `writeTo` outside the field kind's own `columns` (`src/lib/fields/registry.ts`, `src/lib/schemas/types.ts`). So a type cannot have more than 7 distinct text fields, there is no third user relation (the `user` kind writes only creatorId/assigneeId), and a project link is optional and many-to-many (`projectIds`, `src/lib/forms/layout.ts`).
+`lit_record` gains exactly two columns:
 
-Make the field set a property of the type rather than of the table: a type can declare as many text/number/date/user fields as it needs. Options to evaluate and record in a backlog decision: (A) a `fields` JSONB column keyed by layout field id, with `writeTo` like `fields.<id>`, GIN-indexed for search; (B) more generic columns. Amounts (`sum`, `hours`, `total`) must stay real columns because masking works through `lit_record_amount`; custom number fields are not masked and the type editor must say so. A `personId` FK is the simplest way to get the third user relation with history refs and RLS; decide whether grants gain a scope for it (itcrm has none).
+- `footNote` (text, nullable): one more text column, offered to text fields in the type builder.
+- `ownerId` (FK to `User`, nullable, Prisma relation `"Owner"`): offered to user fields.
 
-Every schema change must respect the README rules: `GRANT SELECT (col) ON lit_record TO lit_app, lit_gateway` for new columns, the history trigger and `lit_record_history` door, the rls-oracle, and the seeds extension (lit-crm-seeds) staying valid.
+A record with `ownerId` set is visible to its owner strictly alone: not admins, not the creator, not the assignee, not grantees, not the gateway. Its history and project links are equally hidden from everyone else. The owner has full write (edit, deactivate, restore, purge). Anyone who can write a record may set `ownerId` to any user (hand-off); after saving, the writer usually loses sight of the record, which is expected, not an error. Saved filters (LIT-21) follow the same rule with no special case. No grant scope is added for the owner.
+
+The required-project layout option from the original ticket stays: `projects: 'optional' | 'required' | 'exactlyOne'` (default optional).
+
+Every schema change respects the README rules: `GRANT SELECT (col) ON lit_record TO lit_app, lit_gateway` for each new column, the history trigger and `lit_record_history` door, the rls-oracle, and the seeds extension (lit-crm-seeds) staying valid.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Decision recorded under backlog/decisions: custom-field storage (JSONB vs extra columns), the person relation and the amount-masking boundary, with the rejected options and why
-- [ ] #2 A type layout can declare at least 20 text-like fields of the same kind without hitting the fixed column pool; the builder, `layoutSchema`, `buildLayoutSchema`, `valuesFromRecord`, `toSaveInput` and `formatFieldValue` all use the new storage
-- [ ] #3 Records gain a second user relation (person) usable as a `user` field; it is shown in the list/card/detail, resolved in history (LIT-18 refs mechanism), and covered by RLS tests; the decision on grant scope for it is documented
-- [ ] #4 A layout option marks the project link required (at least one project, optionally exactly one); the record form and server action enforce it with a field-level error
-- [ ] #5 History captures custom-field and person changes and the history panel shows them with their layout labels; the rls-oracle (scripts/rls-oracle.ts) is extended and passes
-- [ ] #6 Filters and search from LIT-19 can reach custom text fields (GIN or equivalent where JSONB is chosen)
-- [ ] #7 The migration is non-destructive: existing types, the Franklin/Jefferson seeds and the extension renderers keep working; layoutImpact warns when a change would orphan stored data
-- [ ] #8 Unit, server (RLS, no amount oracle) and Playwright tests; README 'How it works' updated
+- [ ] #1 Decision recorded under backlog/decisions: JSONB / unlimited fields dropped and why, the two new columns, strict owner-only visibility with no admin bypass, the hand-off rule, no grant scope for the owner
+- [ ] #2 `lit_record` gains `footNote` (text, nullable) and `ownerId` (FK to User, nullable, relation `"Owner"`) in a non-destructive migration; both are granted to lit_app and lit_gateway and captured by history; text fields may write `footNote`, user fields `ownerId`
+- [ ] #3 A record with `ownerId` set is readable and writable by its owner only, for lit_app and lit_gateway, with no admin bypass (a RESTRICTIVE policy on every command); its history and project links are hidden from everyone else; no SECURITY DEFINER helper leaks it (project record counts exclude it for non-owners, purge blocking still counts it)
+- [ ] #4 The owner has full write: edit, deactivate, restore, purge
+- [ ] #5 Anyone who can write a record may set `ownerId` to any user; the save succeeds even when the writer can no longer see the record, and the writer is redirected to the list with a "handed to <name>" notice
+- [ ] #6 Owner and footNote are shown in the list, card and detail; history resolves `ownerId` to a user (LIT-18 refs) and labels both columns
+- [ ] #7 A layout option `projects: optional | required | exactlyOne` (default optional, existing types unchanged) is editable in the type builder; the record form and server action enforce it with a field-level error
+- [ ] #8 Existing types, the Franklin/Jefferson seeds and the extension renderers keep working; the rls-oracle (scripts/rls-oracle.ts) has an owner step and passes
+- [ ] #9 Unit, server (RLS) and Playwright tests (hand-off between two users, owner-only visibility including admin, required project); README 'How it works' updated for owner visibility; LIT-35 notes that mapping IDPerson to `ownerId` would hide those records from everyone but that person
 <!-- AC:END -->

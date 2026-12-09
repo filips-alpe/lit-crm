@@ -39,11 +39,12 @@ describe('field-type registry', () => {
       'unit',
       'from',
       'to',
+      'footNote',
     ]);
     expect(getFieldType('list').columns).toEqual(['references']);
     expect(getFieldType('number').columns).toEqual(['sum', 'hours', 'total']);
     expect(getFieldType('date').columns).toEqual(['date', 'start', 'end']);
-    expect(getFieldType('user').columns).toEqual(['creatorId', 'assigneeId']);
+    expect(getFieldType('user').columns).toEqual(['creatorId', 'assigneeId', 'ownerId']);
     expect(getFieldType('record').columns).toEqual(['recordId']);
   });
 
@@ -139,6 +140,7 @@ describe('location field type', () => {
       'to',
       'fromGeo',
       'toGeo',
+      'footNote',
     ]);
   });
 

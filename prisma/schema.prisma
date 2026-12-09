@@ -27,6 +27,7 @@ model User {
   assignedProjects Project[] @relation(name: "ProjectAssignee")
   createdRecords   Record[]  @relation(name: "RecordCreator")
   assignedRecords  Record[]  @relation(name: "RecordAssignee")
+  ownedRecords     Record[]  @relation(name: "Owner")
   history          History[]
 
   memberships GroupMember[]
@@ -69,6 +70,7 @@ model Record {
   description String?
   text        String?
   note        String?
+  footNote    String?
   references  String[]     @default([])
   date        DateTime?    @db.Timestamptz(3)
   start       DateTime?    @db.Timestamptz(3)
@@ -92,24 +94,27 @@ model Record {
   creatorId  String?
   assignee   User?           @relation(name: "RecordAssignee", fields: [assigneeId], references: [id])
   assigneeId String?
+  // LIT-25: a record with an owner is visible to that user alone (no admin bypass).
+  owner      User?           @relation(name: "Owner", fields: [ownerId], references: [id])
+  ownerId    String?
   projects   ProjectRecord[]
   record     Record?         @relation("LinkedRecord", fields: [recordId], references: [id])
   recordId   String?
   records    Record[]        @relation("LinkedRecord")
   grants     Grant[]
 
-  // The row-level security policies filter by creatorId, assigneeId and typeId. recordId
-  // backs the ON DELETE SET NULL of the self relation (every record delete would scan).
-  @@index([creatorId])
-  @@index([assigneeId])
-  @@index([typeId])
-  @@index([recordId])
-
   // Entity mentions inside this record's text, and the mentions of this
   // record (as an entity) in other records' text.
   mentions    RecordMention[] @relation("MentionSource")
   mentionedIn RecordMention[] @relation("MentionEntity")
 
+  // The row-level security policies filter by creatorId, assigneeId and typeId. recordId
+  // backs the ON DELETE SET NULL of the self relation (every record delete would scan).
+  @@index([creatorId])
+  @@index([assigneeId])
+  @@index([ownerId])
+  @@index([typeId])
+  @@index([recordId])
   @@map("lit_record")
 }
 
