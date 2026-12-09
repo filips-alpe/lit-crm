@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseRecordListQuery } from '$lib/records/listQuery';
-import { MAX_SAVED_FILTER_NAME, savedFilterName, savedFilterQuery } from './savedFilters';
+import {
+  MAX_SAVED_FILTER_NAME,
+  savedFilterCriteria,
+  savedFilterName,
+  savedFilterQuery,
+  savedFilterRefs,
+} from './savedFilters';
 
 describe('savedFilterName', () => {
   it('trims and keeps a valid name', () => {
@@ -47,5 +53,61 @@ describe('savedFilterQuery', () => {
       includeDeleted: true,
       page: 1,
     });
+  });
+});
+
+describe('savedFilterRefs', () => {
+  it('collects the type, project and person ids a query names, people once', () => {
+    expect(savedFilterRefs('type=t1&type=t2&project=p1&creator=u1&assignee=u1')).toEqual({
+      typeIds: ['t1', 't2'],
+      projectIds: ['p1'],
+      userIds: ['u1'],
+    });
+  });
+
+  it('is empty for an empty query', () => {
+    expect(savedFilterRefs('')).toEqual({ typeIds: [], projectIds: [], userIds: [] });
+  });
+});
+
+describe('savedFilterCriteria', () => {
+  const labels = {
+    types: { t1: 'LETTER' },
+    projects: { p1: 'FRANKLIN' },
+    users: { u1: 'Ben' },
+  };
+
+  it('is empty for the default list', () => {
+    expect(savedFilterCriteria('', labels)).toEqual([]);
+  });
+
+  it('lists every criterion in display order, defaults left out', () => {
+    const query =
+      'q=stamp+act&period=year&basis=createdAt&id=r9&type=t1&project=p1&creator=u1&assignee=u1' +
+      '&correspondent=Hume&f.note=tax&sum.min=5&hours=2&deleted=1&sort=old&by=date&size=100';
+    expect(savedFilterCriteria(query, labels)).toEqual([
+      { kind: 'search', value: 'stamp act' },
+      { kind: 'period', period: 'year', basis: 'createdAt' },
+      { kind: 'id', value: 'r9' },
+      { kind: 'types', labels: ['LETTER'] },
+      { kind: 'projects', labels: ['FRANKLIN'] },
+      { kind: 'creator', label: 'Ben' },
+      { kind: 'assignee', label: 'Ben' },
+      { kind: 'correspondent', value: 'Hume' },
+      { kind: 'text', column: 'note', value: 'tax' },
+      { kind: 'amount', column: 'sum', min: 5, max: null },
+      { kind: 'amount', column: 'hours', min: 2, max: 2 },
+      { kind: 'deleted' },
+      { kind: 'sort', by: 'date', dir: 'old' },
+      { kind: 'size', value: 100 },
+    ]);
+  });
+
+  it('gives a null label for ids that are missing or unreadable', () => {
+    expect(savedFilterCriteria('type=t1&type=gone&project=gone&creator=gone', labels)).toEqual([
+      { kind: 'types', labels: ['LETTER', null] },
+      { kind: 'projects', labels: [null] },
+      { kind: 'creator', label: null },
+    ]);
   });
 });

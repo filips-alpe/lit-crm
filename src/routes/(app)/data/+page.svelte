@@ -3,7 +3,7 @@
   import { page } from '$app/state';
   import { goto, preloadData, pushState } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import type { PageData } from './$types';
+  import type { ActionData, PageData } from './$types';
   import RecordRow from '$lib/components/RecordRow.svelte';
   import RecordCard from '$lib/components/RecordCard.svelte';
   import RecordDetail from '$lib/components/RecordDetail.svelte';
@@ -11,12 +11,13 @@
   import RecordListFilters from './RecordListFilters.svelte';
   import RecordListTotals from './RecordListTotals.svelte';
   import RecordListTable from './RecordListTable.svelte';
+  import SavedFilterBar from './SavedFilterBar.svelte';
   import Modal from './Modal.svelte';
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
   import { PAGE_SIZES, recordListParams } from '$lib/records/listQuery';
 
-  let { data }: { data: PageData } = $props();
+  let { data, form }: { data: PageData; form?: ActionData } = $props();
 
   // Open a record in the detail modal via shallow routing — the URL becomes
   // /data/<id> (shareable, back-button closes), with the [id] load data
@@ -233,6 +234,8 @@
     projectOptions={data.projectOptions}
     userOptions={data.userOptions}
   />
+
+  <SavedFilterBar savedFilters={data.savedFilters} currentQuery={data.currentQuery} result={form} />
 
   <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
     <span class="flex flex-wrap items-center gap-2">

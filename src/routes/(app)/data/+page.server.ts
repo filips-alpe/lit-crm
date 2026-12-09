@@ -1,10 +1,13 @@
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { listRecords, listRecordTotals } from '$lib/server/repos/records';
 import { getTypeById, listTypes } from '$lib/server/repos/types';
 import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
 import { listProjectOptions } from '$lib/server/repos/projects';
 import { HANDED_TO_PARAM } from '$lib/records/handOff';
+import { savedFilterQuery } from '$lib/records/savedFilters';
+import { createSavedFilter } from '$lib/server/repos/savedFilters';
+import { field, readableSavedFilters, savedFilterFailure } from '../filters/savedFilterForm.server';
 import {
   listRecordsOptions,
   parseRecordListQuery,
@@ -30,7 +33,7 @@ export const load: PageServerLoad = async (event) => {
   // People named by the creator/assignee filters stay selectable even if inactive.
   const filterUserIds = [query.creatorId, query.assigneeId].filter((id): id is string => !!id);
 
-  const [typeRow, allTypes, handedToUsers, projectOptions, activeUsers, filterUsers] =
+  const [typeRow, allTypes, handedToUsers, projectOptions, activeUsers, filterUsers, saved] =
     await Promise.all([
       typeId ? getTypeById(typeId) : Promise.resolve(null),
       listTypes(),
@@ -38,6 +41,7 @@ export const load: PageServerLoad = async (event) => {
       listProjectOptions(),
       searchUserOptions({ limit: FILTER_USER_LIMIT }),
       resolveUserOptions(filterUserIds),
+      readableSavedFilters(),
     ]);
   const userOptions = [
     ...activeUsers,
@@ -82,5 +86,23 @@ export const load: PageServerLoad = async (event) => {
     // The parsed URL state, echoed back so infinite scroll asks for the same list.
     query: { ...query, typeIds },
     handedTo,
+    // LIT-21: the picker links to each saved query; the current one is what "save" stores.
+    savedFilters: saved.map((f) => ({ id: f.id, name: f.name, query: f.query })),
+    currentQuery: savedFilterQuery(url.searchParams),
   };
+};
+
+export const actions: Actions = {
+  /** Save the posted /data query under a name (LIT-21). The page URL stays as it was. */
+  saveFilter: async (event) => {
+    requireUser(event);
+    const form = await event.request.formData();
+    const name = field(form, 'name');
+    try {
+      const created = await createSavedFilter({ name, query: field(form, 'query') });
+      return { savedFilter: { id: created.id, name: created.name } };
+    } catch (e) {
+      return savedFilterFailure(e, { name });
+    }
+  },
 };

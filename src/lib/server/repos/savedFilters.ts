@@ -5,6 +5,9 @@ import {
   SAVED_FILTER_TYPE_CODE,
   savedFilterName,
   savedFilterQuery,
+  savedFilterRefs,
+  type SavedFilterLabels,
+  type SavedFilterRefs,
 } from '$lib/records/savedFilters';
 import { createRecord, deactivateRecord, restoreRecord, updateRecord } from './records';
 
@@ -169,4 +172,38 @@ export async function restoreSavedFilter(
 ): Promise<SavedFilter> {
   await requireSavedFilter(id);
   return toSavedFilter(await restoreRecord(id, options));
+}
+
+/** Labels for the ids a set of saved queries names, read under the acting user's visibility:
+ *  a deleted or unreadable type, project or person is simply absent ('unknown' in the UI). */
+export async function savedFilterLabels(queries: string[]): Promise<SavedFilterLabels> {
+  const refs = queries.map(savedFilterRefs);
+  const ids = (pick: (r: SavedFilterRefs) => string[]) => [...new Set(refs.flatMap(pick))];
+  const [typeIds, projectIds, userIds] = [
+    ids((r) => r.typeIds),
+    ids((r) => r.projectIds),
+    ids((r) => r.userIds),
+  ];
+  const [types, projects, users] = await Promise.all([
+    typeIds.length
+      ? prisma.type.findMany({ where: { id: { in: typeIds } }, select: { id: true, code: true } })
+      : [],
+    projectIds.length
+      ? prisma.project.findMany({
+          where: { id: { in: projectIds } },
+          select: { id: true, code: true },
+        })
+      : [],
+    userIds.length
+      ? prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, name: true, username: true },
+        })
+      : [],
+  ]);
+  return {
+    types: Object.fromEntries(types.map((t) => [t.id, t.code])),
+    projects: Object.fromEntries(projects.map((p) => [p.id, p.code])),
+    users: Object.fromEntries(users.map((u) => [u.id, u.name || u.username])),
+  };
 }
