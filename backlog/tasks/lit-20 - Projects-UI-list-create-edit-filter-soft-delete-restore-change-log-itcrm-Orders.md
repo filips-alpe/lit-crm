@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-20 15:52'
+updated_date: '2026-12-09 13:26'
 labels:
   - itcrm
   - projects
@@ -40,3 +41,9 @@ itcrm Orders map onto lit-crm's existing project concept; projects stay their ow
 - [ ] #7 Server tests (repo + RLS), component tests, Playwright e2e for create, edit validation, deactivate/restore, and a restricted user
 - [ ] #8 Builds on the existing lit-crm `Project` model (`lit_project`, `lit_project_record`, project-scoped grants, `lit_visible_project_ids()`); projects are not turned into records (owner decision 2026-11-20)
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Purge decision (2026-12-09): permanent delete is allowed only from INACTIVE and is BLOCKED (never cascades) while any record is linked to the project, including links the acting user cannot see (hidden records, records without a grant). The refusal gives only the link count (narrow definer function lit_project_link_count, callable by lit_app, returns NULL to anyone who may not write the project). Repo: src/lib/server/repos/projects.ts (purgeProject, ProjectHasRecordsError).
+<!-- SECTION:NOTES:END -->
