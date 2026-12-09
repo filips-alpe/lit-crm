@@ -578,10 +578,25 @@ async function nestedWrites(
   };
 }
 
-/** The record as the merge sees it: plain column values plus its project ids (sorted). */
-function mergeView(row: Record<string, unknown> & RowWithLinks): RecordFields {
+/**
+ * The record as the merge sees it: plain column values plus its project ids (sorted). The app's
+ * role cannot read the amount columns on the table, so they come from the access view; when
+ * they are masked the editor's amount changes were already dropped, so they never compare.
+ */
+async function mergeView(
+  row: Record<string, unknown> & RowWithLinks & { id: string },
+): Promise<RecordFields> {
   const { projects, ...columns } = row;
-  return { ...plainRow(columns), projectIds: projects.map((l) => l.projectId).sort() };
+  const access = (await recordAccess([row.id])).get(row.id);
+  const amounts =
+    access && !access.amountsMasked
+      ? { sum: access.sum, hours: access.hours, total: access.total }
+      : {};
+  return {
+    ...plainRow(columns),
+    ...amounts,
+    projectIds: projects.map((l) => l.projectId).sort(),
+  };
 }
 
 /**
@@ -607,7 +622,7 @@ async function updateGuarded(
     if (!row) throw new RecordConflictError({ current: null });
     let write = incoming;
     if (recordVersion(row.updatedAt) !== version) {
-      const current = mergeView(row);
+      const current = await mergeView(row);
       let conflicts: FieldConflict[];
       if (options.base) {
         const result = mergeRecordChanges(options.base, current, incoming);
@@ -648,7 +663,7 @@ async function updateGuarded(
   }
   const row = await prisma.record.findUnique({ where: { id }, include: linkedProjects });
   throw new RecordConflictError({
-    current: row ? mergeView(row) : null,
+    current: row ? await mergeView(row) : null,
     lastEditor: row ? await lastEditorOf(id) : null,
   });
 }

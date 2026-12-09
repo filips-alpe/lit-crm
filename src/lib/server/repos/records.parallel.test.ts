@@ -127,3 +127,41 @@ describe('parallel writers on one record', { timeout: 60_000 }, () => {
     }
   });
 });
+
+// Found by e2e/record-conflict.e2e.ts: the app's role cannot read the amount columns on the
+// table, so the merge's re-read must take them from the access view or every stale amount
+// edit would clash with an empty "current".
+describe('stale amount edits as a real user', () => {
+  it('an amount change merges with someone else’s title change', async () => {
+    await prismaOwner.record.update({ where: { id: w.r1.id }, data: { sum: 10 } });
+    const { version, base } = await loaded(w.r1.id);
+    const withSum = { ...base, sum: 10 };
+    await runAs(w.alice.id, () =>
+      updateRecord(w.r1.id, { title: 'alice title' }, { expectedVersion: version, base: withSum }),
+    );
+    await runAs(w.admin.id, () =>
+      updateRecord(w.r1.id, { sum: 42 }, { expectedVersion: version, base: withSum }),
+    );
+    const row = await prismaOwner.record.findUniqueOrThrow({
+      where: { id: w.r1.id },
+      select: { title: true, sum: true },
+    });
+    expect([row.title, row.sum?.toString()]).toEqual(['alice title', '42']);
+  });
+
+  it('two amount changes clash, and the conflict shows the stored amount', async () => {
+    await prismaOwner.record.update({ where: { id: w.r1.id }, data: { sum: 10 } });
+    const { version, base } = await loaded(w.r1.id);
+    const withSum = { ...base, sum: 10 };
+    await runAs(w.alice.id, () =>
+      updateRecord(w.r1.id, { sum: 20 }, { expectedVersion: version, base: withSum }),
+    );
+    const err = await runAs(w.admin.id, () =>
+      updateRecord(w.r1.id, { sum: 42 }, { expectedVersion: version, base: withSum }),
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RecordConflictError);
+    expect((err as RecordConflictError).conflicts).toMatchObject([
+      { field: 'sum', current: 20, incoming: 42 },
+    ]);
+  });
+});
