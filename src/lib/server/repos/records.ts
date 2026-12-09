@@ -1,9 +1,16 @@
 import { ownerFallback, prisma } from '$lib/prisma';
 import { Prisma } from '../../../../generated/prisma/client';
-import { layoutSchema, recipientColumn } from '$lib/schemas/types';
+import { layoutSchema } from '$lib/schemas/types';
+import type { ListQueryOptions } from '$lib/records/listQuery';
+import {
+  hasAmountFilter,
+  recordListWhere,
+  searchWords,
+  typeColumnContext,
+} from '$lib/records/listWhere';
 import { FIELD_TYPES } from '$lib/fields/registry';
 import type { RecordOption } from '$lib/forms/recordOptions';
-import { AMOUNT_COLUMNS, recordAccess, withAccess } from '$lib/server/db/amounts';
+import { AMOUNT_COLUMNS, amountRelation, recordAccess, withAccess } from '$lib/server/db/amounts';
 import { asForbidden, ForbiddenError } from '$lib/server/db/errors';
 import { contextUserId } from '$lib/server/db/context';
 import {
@@ -120,52 +127,52 @@ function writableColumns(input: UpdateRecordInput) {
 
 export type CreateRecordInput = UpdateRecordInput & { typeId: string };
 
-export interface ListRecordsOptions {
-  page?: number;
-  pageSize?: number;
-  sortDir?: 'asc' | 'desc';
-  includeDeleted?: boolean;
-  typeId?: string;
-  /** Filter to records whose recipient contains this text (case-insensitive). The
-   *  recipient is the column each record's type designates via its layout — `to`
-   *  for letters/invoices, `from` for payments received. */
-  correspondent?: string;
-}
+/** The list filters (see `RecordListFilters`; `correspondent` matches the column each
+ *  record's type designates as recipient, `to` or `from`) plus paging and sort.
+ *  `typeId` is shorthand for a one-element `typeIds`. */
+export type ListRecordsOptions = ListQueryOptions & { typeId?: string };
 
 const DEFAULT_PAGE_SIZE = 25;
 
-// Group type ids by the column their layout designates as the recipient, so the
-// correspondent filter can target each record's own recipient field.
-async function recipientColumnsByType(): Promise<{ to: string[]; from: string[] }> {
-  const types = await prisma.type.findMany({ select: { id: true, layout: true } });
-  const to: string[] = [];
-  const from: string[] = [];
-  for (const t of types) {
-    const parsed = layoutSchema.safeParse(t.layout);
-    const col = parsed.success ? recipientColumn(parsed.data) : null;
-    if (col === 'to') to.push(t.id);
-    else if (col === 'from') from.push(t.id);
+// Ids of the records whose amounts, as the acting user reads them through the amounts
+// door, pass every amount filter. Masked rows never match: no amount oracle.
+async function amountMatchIds(amounts: ListRecordsOptions['amounts']): Promise<string[]> {
+  const conds: Prisma.Sql[] = [];
+  for (const col of AMOUNT_COLUMNS) {
+    const range = amounts?.[col];
+    if (!range) continue;
+    const column = Prisma.raw(`a."${col}"`);
+    if (range.min !== null) conds.push(Prisma.sql`${column} >= ${range.min}`);
+    if (range.max !== null) conds.push(Prisma.sql`${column} <= ${range.max}`);
   }
-  return { to, from };
+  if (conds.length === 0) return [];
+  const rows = await prisma.$queryRaw<{ recordId: string }[]>`
+    SELECT a."recordId" FROM ${amountRelation()} a
+    WHERE NOT a."masked" AND ${Prisma.join(conds, ' AND ')}`;
+  return rows.map((r) => r.recordId);
 }
 
-// Build the WHERE that both the list and its neighbor lookups share, so a record's
-// prev/next can never drift from the list the user is browsing.
+// Build the WHERE the list, its JSON endpoint and the neighbour lookup share (via the
+// pure `recordListWhere`), so a record's prev/next never drift from the list.
 async function buildRecordWhere(options: ListRecordsOptions): Promise<Record<string, unknown>> {
-  const where: Record<string, unknown> = {};
-  if (!options.includeDeleted) where.status = 'ACTIVE';
-  if (options.typeId) where.typeId = options.typeId;
-  const correspondent = options.correspondent?.trim();
-  if (correspondent) {
-    const { to, from } = await recipientColumnsByType();
-    const match = { contains: correspondent, mode: 'insensitive' as const };
-    const clauses: Record<string, unknown>[] = [];
-    if (to.length) clauses.push({ typeId: { in: to }, to: match });
-    if (from.length) clauses.push({ typeId: { in: from }, from: match });
-    // No recipient-bearing types → match nothing rather than everything.
-    where.OR = clauses.length ? clauses : [{ id: '' }];
-  }
-  return where;
+  const filters = {
+    ...options,
+    typeIds: options.typeIds?.length ? options.typeIds : options.typeId ? [options.typeId] : [],
+  };
+  const needsTypes = Boolean(filters.correspondent?.trim() || searchWords(filters.search).length);
+  const [types, amountIds] = await Promise.all([
+    needsTypes ? prisma.type.findMany({ select: { id: true, layout: true } }) : Promise.resolve([]),
+    hasAmountFilter(filters) ? amountMatchIds(filters.amounts) : Promise.resolve(null),
+  ]);
+  const parsed = types.map((t) => {
+    const layout = layoutSchema.safeParse(t.layout);
+    return { id: t.id, layout: layout.success ? layout.data : null };
+  });
+  return recordListWhere(filters, {
+    now: new Date(),
+    ...typeColumnContext(parsed),
+    amountMatchIds: amountIds,
+  });
 }
 
 export async function listRecords(options: ListRecordsOptions = {}) {
@@ -190,6 +197,43 @@ export async function listRecords(options: ListRecordsOptions = {}) {
     prisma.record.count({ where }),
   ]);
   return { rows: await withAccess(rows), total, page, pageSize };
+}
+
+/** The records just before and after `id` in the list `options` describes (same
+ *  WHERE and order as {@link listRecords}); `null` at either end, or both when the
+ *  record is not readable. */
+export async function getRecordNeighbors(
+  id: string,
+  options: ListRecordsOptions = {},
+): Promise<{ prevId: string | null; nextId: string | null }> {
+  const current = await prisma.record.findUnique({
+    where: { id },
+    select: { id: true, createdAt: true },
+  });
+  if (!current) return { prevId: null, nextId: null };
+  const where = await buildRecordWhere(options);
+  const dir = options.sortDir ?? 'desc';
+  const back = dir === 'desc' ? 'asc' : 'desc';
+  // Keyset on (createdAt, id), the list's order and tiebreak.
+  const beyond = (op: 'lt' | 'gt') => ({
+    OR: [
+      { createdAt: { [op]: current.createdAt } },
+      { createdAt: current.createdAt, id: { [op]: current.id } },
+    ],
+  });
+  const [next, prev] = await Promise.all([
+    prisma.record.findFirst({
+      where: { AND: [where, beyond(dir === 'desc' ? 'lt' : 'gt')] },
+      orderBy: [{ createdAt: dir }, { id: dir }],
+      select: { id: true },
+    }),
+    prisma.record.findFirst({
+      where: { AND: [where, beyond(dir === 'desc' ? 'gt' : 'lt')] },
+      orderBy: [{ createdAt: back }, { id: back }],
+      select: { id: true },
+    }),
+  ]);
+  return { prevId: prev?.id ?? null, nextId: next?.id ?? null };
 }
 
 const OPTION_LABEL_MAX = 120;

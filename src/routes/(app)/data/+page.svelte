@@ -93,13 +93,8 @@
 
   // What makes this a different list (vs. the same list reloaded after a save).
   const listKey = $derived(
-    JSON.stringify([
-      data.typeFilter?.id,
-      data.sort,
-      data.includeDeleted,
-      data.correspondentFilter,
-      data.view,
-    ]),
+    // Every filter and the sort, but not the page: scrolling keeps the same list.
+    JSON.stringify([{ ...data.query, page: 0 }, data.view]),
   );
   let loadedKey = '';
 
@@ -131,13 +126,7 @@
     loading = true;
     failed = false;
     try {
-      const params = recordListParams({
-        page: nextPage,
-        includeDeleted: data.includeDeleted,
-        sort: data.sort === 'old' ? 'old' : 'new',
-        typeId: data.typeFilter?.id ?? null,
-        correspondent: data.correspondentFilter ?? null,
-      });
+      const params = recordListParams({ ...data.query, page: nextPage });
       const res = await fetch(`/data/records?${params}`);
       if (mine !== epoch) return;
       if (res.status === 401) {

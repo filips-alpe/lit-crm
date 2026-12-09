@@ -1,20 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import {
   listRecordsOptions,
+  MAX_FILTER_IDS,
   parseRecordListQuery,
   projectRecordRows,
   recordListParams,
+  TEXT_FILTER_COLUMNS,
+  type RecordListQuery,
 } from './listQuery';
+
+const DEFAULTS: RecordListQuery = {
+  page: 1,
+  includeDeleted: false,
+  sort: 'new',
+  typeIds: [],
+  correspondent: null,
+  search: null,
+  period: 'all',
+  dateBasis: 'date',
+  id: null,
+  projectIds: [],
+  creatorId: null,
+  assigneeId: null,
+  text: {},
+  amounts: {},
+};
 
 describe('parseRecordListQuery', () => {
   it('defaults to page 1, newest-first, no filters', () => {
-    expect(parseRecordListQuery(new URL('http://x/data'))).toEqual({
-      page: 1,
-      includeDeleted: false,
-      sort: 'new',
-      typeId: null,
-      correspondent: null,
-    });
+    expect(parseRecordListQuery(new URL('http://x/data'))).toEqual(DEFAULTS);
   });
 
   it('reads page, deleted, sort, type and correspondent off the query string', () => {
@@ -22,10 +36,11 @@ describe('parseRecordListQuery', () => {
       'http://x/data?page=3&deleted=1&sort=old&type=abc123&correspondent=%20Hume%20',
     );
     expect(parseRecordListQuery(url)).toEqual({
+      ...DEFAULTS,
       page: 3,
       includeDeleted: true,
       sort: 'old',
-      typeId: 'abc123',
+      typeIds: ['abc123'],
       correspondent: 'Hume',
     });
   });
@@ -67,12 +82,25 @@ describe('projectRecordRows', () => {
 
 describe('recordListParams / listRecordsOptions', () => {
   it('round-trips a parsed query through its params', () => {
-    const query = {
+    const query: RecordListQuery = {
       page: 4,
       includeDeleted: true,
-      sort: 'old' as const,
-      typeId: 'abc',
+      sort: 'old',
+      typeIds: ['abc', 'def'],
       correspondent: 'Hume',
+      search: 'paris  1778',
+      period: 'last7',
+      dateBasis: 'createdAt',
+      id: 'rec1',
+      projectIds: ['p1', 'p2'],
+      creatorId: 'u1',
+      assigneeId: 'u2',
+      text: { note: 'treaty', footNote: 'copy' },
+      amounts: {
+        sum: { min: 5, max: 5 },
+        hours: { min: 1.5, max: null },
+        total: { min: null, max: -2 },
+      },
     };
     const url = new URL(`http://x/data/records?${recordListParams(query)}`);
     expect(parseRecordListQuery(url)).toEqual(query);
@@ -85,8 +113,84 @@ describe('recordListParams / listRecordsOptions', () => {
 
   it('maps sort and an overriding type id onto listRecords options', () => {
     const query = parseRecordListQuery(new URL('http://x/data?sort=old&type=a'));
-    expect(listRecordsOptions(query)).toMatchObject({ sortDir: 'asc', typeId: 'a' });
-    expect(listRecordsOptions(query, null).typeId).toBeUndefined();
+    expect(listRecordsOptions(query)).toMatchObject({ sortDir: 'asc', typeIds: ['a'] });
+    expect(listRecordsOptions(query, []).typeIds).toEqual([]);
+    expect(listRecordsOptions(query)).not.toHaveProperty('sort');
     expect(listRecordsOptions({ ...query, sort: 'new' }).sortDir).toBe('desc');
+  });
+});
+
+describe('parseRecordListQuery: LIT-19 filters', () => {
+  const parse = (qs: string) => parseRecordListQuery(new URL(`http://x/data?${qs}`));
+
+  it('reads search, period, basis and the id/person filters', () => {
+    expect(
+      parse('q=%20franklin%20paris%20&period=month&basis=createdAt&id=r1&creator=u1&assignee=u2'),
+    ).toMatchObject({
+      search: 'franklin paris',
+      period: 'month',
+      dateBasis: 'createdAt',
+      id: 'r1',
+      creatorId: 'u1',
+      assigneeId: 'u2',
+    });
+  });
+
+  it('falls back to all / date for an unknown period or basis', () => {
+    expect(parse('period=decade&basis=updatedAt')).toMatchObject({
+      period: 'all',
+      dateBasis: 'date',
+    });
+  });
+
+  it('reads repeated type and project ids, de-duplicated and capped', () => {
+    expect(parse('type=a&type=b&type=a&project=p&project=')).toMatchObject({
+      typeIds: ['a', 'b'],
+      projectIds: ['p'],
+    });
+    const many = Array.from({ length: MAX_FILTER_IDS + 5 }, (_, i) => `type=t${i}`).join('&');
+    expect(parse(many).typeIds).toHaveLength(MAX_FILTER_IDS);
+  });
+
+  it('drops an over-long id', () => {
+    expect(parse(`id=${'x'.repeat(101)}`).id).toBeNull();
+  });
+
+  it('reads text-contains filters only for known text columns', () => {
+    expect(TEXT_FILTER_COLUMNS).toContain('footNote');
+    expect(parse('f.note=%20treaty%20&f.title=&f.status=ACTIVE&f.sum=3').text).toEqual({
+      note: 'treaty',
+    });
+  });
+
+  it('caps search and text filters', () => {
+    const q = parse(`q=${'a'.repeat(500)}&f.note=${'b'.repeat(500)}`);
+    expect(q.search).toHaveLength(200);
+    expect(q.text.note).toHaveLength(200);
+  });
+
+  it('reads an exact amount as min = max, and an exact value wins over a range', () => {
+    expect(parse('sum=12.5&sum.min=1').amounts).toEqual({ sum: { min: 12.5, max: 12.5 } });
+  });
+
+  it('reads open and closed amount ranges, ignoring bad numbers', () => {
+    expect(parse('hours.min=2&total.max=100&sum.min=abc&sum.max=1e20').amounts).toEqual({
+      hours: { min: 2, max: null },
+      total: { min: null, max: 100 },
+    });
+  });
+
+  it('omits default filters from the params', () => {
+    expect(recordListParams({ ...DEFAULTS, page: 2 }).toString()).toBe('page=2');
+  });
+
+  it('writes an exact amount as a single param and a range as min/max', () => {
+    const params = recordListParams({
+      ...DEFAULTS,
+      amounts: { sum: { min: 3, max: 3 }, hours: { min: 1, max: 4 } },
+    });
+    expect(params.get('sum')).toBe('3');
+    expect(params.get('sum.min')).toBeNull();
+    expect([params.get('hours.min'), params.get('hours.max')]).toEqual(['1', '4']);
   });
 });

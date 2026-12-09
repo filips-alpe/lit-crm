@@ -14,7 +14,9 @@ export const load: PageServerLoad = async (event) => {
   requireUser(event);
   const { url } = event;
   const query = parseRecordListQuery(url);
-  const { includeDeleted, sort, typeId, correspondent } = query;
+  const { includeDeleted, sort, correspondent } = query;
+  // The type tab: exactly one type filter names a tab (several come from the filter panel).
+  const typeId = query.typeIds.length === 1 ? query.typeIds[0] : null;
   const view = url.searchParams.get('view') === 'grid' ? 'grid' : 'list';
 
   // Set by a save that handed a record to another owner (LIT-25): name them in a notice.
@@ -27,7 +29,9 @@ export const load: PageServerLoad = async (event) => {
   ]);
   const handedTo = handedToId ? { name: handedToUsers[0]?.name ?? null } : null;
 
-  const result = await listRecords(listRecordsOptions(query, typeRow?.id ?? null));
+  // An unknown single type id shows every type, as before; several ids filter as given.
+  const typeIds = typeId ? (typeRow ? [typeRow.id] : []) : query.typeIds;
+  const result = await listRecords(listRecordsOptions(query, typeIds));
 
   const rows = projectRecordRows(result.rows);
 
@@ -53,6 +57,8 @@ export const load: PageServerLoad = async (event) => {
     typeFilter,
     typeOptions,
     correspondentFilter: correspondent,
+    // The parsed URL state, echoed back so infinite scroll asks for the same list.
+    query: { ...query, typeIds },
     handedTo,
   };
 };
