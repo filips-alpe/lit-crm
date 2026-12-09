@@ -7,10 +7,13 @@
     recordId,
     history,
     layout,
+    historyUrl = `/data/${encodeURIComponent(recordId)}/history`,
   }: {
     recordId: string;
     history: HistoryPage;
     layout: { fields: { label: string; writeTo: string }[] };
+    /** Where older pages come from (a project's page passes its own endpoint). */
+    historyUrl?: string;
   } = $props();
 
   // The page the load shipped, then older pages appended as they are asked for. The record
@@ -27,7 +30,7 @@
     loading = true;
     failed = false;
     try {
-      const res = await fetch(`/data/${encodeURIComponent(recordId)}/history?before=${nextBefore}`);
+      const res = await fetch(`${historyUrl}?before=${nextBefore}`);
       if (!res.ok) throw new Error(String(res.status));
       const page = (await res.json()) as HistoryPage;
       const seen = new Set(entries.map((e) => e.id));
