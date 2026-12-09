@@ -44,6 +44,8 @@ The extension's own tests import app code, so they run here once it is installed
 
 - **Types** (`/types`) set a record's fields. Each field has a kind and is stored in a column of the shared record table, chosen by its `writeTo`. The field kinds are in `src/lib/fields/registry.ts`.
 - **Records** (`/data`) appear in a timeline with infinite scroll, and open in a modal or on their own page.
+- **Owner** (`ownerId`, written by a user field): a record with an owner is visible to that user alone. Admins, the creator, the assignee, grantees and the gateway cannot read or write it, and its history and project links are hidden too (RESTRICTIVE policies, no admin bypass). The owner has full write. Anyone who can write a record may hand it to another user; the save succeeds, and the writer is sent back to the list with a "handed to <name>" notice because they usually lose sight of it. Project record counts leave owned records out for everyone but the owner; purge blocking still counts them.
+- **Required project**: a type's layout may set `projects` to `required` or `exactlyOne` (type builder, "Projects on records"); the record form and its server action refuse a save that breaks it.
 - **Renderers** give a type its own row, card and detail view. A type selects one with `rendererId`; without one it uses the generic view. The built-in renderers are in `src/lib/renderers`.
 - **Best pages** (`/page/[id]`) show any record as one page assembled from its data: fields, text with linked mentions, where it is mentioned, related entities and sources. A section with no data is left out.
 - **Dashboards** (`/`) are per user and get SQL aggregates plus capped record lists. See [`src/lib/dashboards/README.md`](src/lib/dashboards/README.md).

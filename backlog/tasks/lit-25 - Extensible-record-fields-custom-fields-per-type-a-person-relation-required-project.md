@@ -1,9 +1,10 @@
 ---
 id: LIT-25
-title: Owner and footNote record columns, required project
-status: To Do
+title: 'Owner and footNote record columns, required project'
+status: In Progress
 assignee: []
 created_date: '2026-11-20 15:52'
+updated_date: '2026-12-09 16:30'
 labels:
   - itcrm
   - types
@@ -21,7 +22,6 @@ priority: high
 type: feature
 ordinal: 21000
 ---
-
 
 ## Description
 
@@ -42,13 +42,19 @@ Every schema change respects the README rules: `GRANT SELECT (col) ON lit_record
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Decision recorded under backlog/decisions: JSONB / unlimited fields dropped and why, the two new columns, strict owner-only visibility with no admin bypass, the hand-off rule, no grant scope for the owner
-- [ ] #2 `lit_record` gains `footNote` (text, nullable) and `ownerId` (FK to User, nullable, relation `"Owner"`) in a non-destructive migration; both are granted to lit_app and lit_gateway and captured by history; text fields may write `footNote`, user fields `ownerId`
-- [ ] #3 A record with `ownerId` set is readable and writable by its owner only, for lit_app and lit_gateway, with no admin bypass (a RESTRICTIVE policy on every command); its history and project links are hidden from everyone else; no SECURITY DEFINER helper leaks it (project record counts exclude it for non-owners, purge blocking still counts it)
-- [ ] #4 The owner has full write: edit, deactivate, restore, purge
-- [ ] #5 Anyone who can write a record may set `ownerId` to any user; the save succeeds even when the writer can no longer see the record, and the writer is redirected to the list with a "handed to <name>" notice
-- [ ] #6 Owner and footNote are shown in the list, card and detail; history resolves `ownerId` to a user (LIT-18 refs) and labels both columns
-- [ ] #7 A layout option `projects: optional | required | exactlyOne` (default optional, existing types unchanged) is editable in the type builder; the record form and server action enforce it with a field-level error
+- [x] #1 Decision recorded under backlog/decisions: JSONB / unlimited fields dropped and why, the two new columns, strict owner-only visibility with no admin bypass, the hand-off rule, no grant scope for the owner
+- [x] #2 `lit_record` gains `footNote` (text, nullable) and `ownerId` (FK to User, nullable, relation `"Owner"`) in a non-destructive migration; both are granted to lit_app and lit_gateway and captured by history; text fields may write `footNote`, user fields `ownerId`
+- [x] #3 A record with `ownerId` set is readable and writable by its owner only, for lit_app and lit_gateway, with no admin bypass (a RESTRICTIVE policy on every command); its history and project links are hidden from everyone else; no SECURITY DEFINER helper leaks it (project record counts exclude it for non-owners, purge blocking still counts it)
+- [x] #4 The owner has full write: edit, deactivate, restore, purge
+- [x] #5 Anyone who can write a record may set `ownerId` to any user; the save succeeds even when the writer can no longer see the record, and the writer is redirected to the list with a "handed to <name>" notice
+- [x] #6 Owner and footNote are shown in the list, card and detail; history resolves `ownerId` to a user (LIT-18 refs) and labels both columns
+- [x] #7 A layout option `projects: optional | required | exactlyOne` (default optional, existing types unchanged) is editable in the type builder; the record form and server action enforce it with a field-level error
 - [ ] #8 Existing types, the Franklin/Jefferson seeds and the extension renderers keep working; the rls-oracle (scripts/rls-oracle.ts) has an owner step and passes
-- [ ] #9 Unit, server (RLS) and Playwright tests (hand-off between two users, owner-only visibility including admin, required project); README 'How it works' updated for owner visibility; LIT-35 notes that mapping IDPerson to `ownerId` would hide those records from everyone but that person
+- [x] #9 Unit, server (RLS) and Playwright tests (hand-off between two users, owner-only visibility including admin, required project); README 'How it works' updated for owner visibility; LIT-35 notes that mapping IDPerson to `ownerId` would hide those records from everyone but that person
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Step 9 (2026-12-09): e2e/record-owner.e2e.ts (admin hands a new record to bob: notice, admin creator gets 404 and no list row, bob opens, history names Bob, bob edits footNote; a bob-owned record hidden from admin/creator/assignee with project counts 0 vs 1; required project refused with a field error then saved). README 'How it works' covers owner visibility and the required-project rule; LIT-35 notes the IDPerson -> ownerId risk. Franklin/Jefferson seeds load on a fresh migrated DB (17 users, 26457 records). AC #8 left open: the seeds extension is not installed in this checkout, so its renderers were not exercised (oracle owner step passed in step 6).
+<!-- SECTION:NOTES:END -->

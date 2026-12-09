@@ -70,4 +70,6 @@ Identity: itcrm integer ids are kept as alternate ids on records (`references`, 
 
 <!-- SECTION:NOTES:BEGIN -->
 Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there, ids collide with main's LIT-7..LIT-16) holds one-paragraph itcrm-as-extension tickets; its LIT-9 (SQLite/MariaDB importer; it plans a script rather than core code and idempotent row-count reporting, both kept here) and LIT-7 (itcrm to lit-crm mapping doc: the mapping lives in this ticket's description and the gap analysis) covers the same ground. If that branch is revived, renumber its tickets and fold them into this one. This ticket takes the 'type capability' route (core capability, no itcrm-specific extension).
+
+LIT-25 (2026-12-09): `lit_record.ownerId` makes a record visible to its owner alone (no admin, creator, assignee, grantee or gateway access; history and project links hidden too). Mapping IDPerson to `ownerId` would therefore hide every imported record that has a person from everyone but that person. Do not map IDPerson to `ownerId` unless the owner confirms that mapping; otherwise keep it as a person field (the `person` mapping above).
 <!-- SECTION:NOTES:END -->
