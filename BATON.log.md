@@ -1,6 +1,6 @@
 # BATON log (agent-owned: append/Edit only)
 
-Status: running
+Status: done
 
 ## Done
 
@@ -9,6 +9,8 @@ Status: running
 
 - Session 3: core form + route. Edit schema adds `_version` (recordVersion) and `_base` (JSON of loaded column values) posted with the form (`buildRecordEditSchema`, `editBaseJson` in `$lib/forms/layout.ts`); `save` passes `{ expectedVersion, base }`, 400 without a version (after the 403 check), 409 `message(form, { conflict })` on `RecordConflictError` (typed input kept), and returns a fresh form (merged values, new version) on success. New `RecordConflict.svelte` (rendered in `DetailShell` inside the save form): per-field theirs/mine radios, resubmits at the current version via pure `applyConflictPicks` (unit tested); 6 humanId keys in en/lv. Verified: check 0 errors, eslint clean, unit 321, client 107, full server 280 (throwaway postgres:17 on 127.0.0.1:5441, stopped); existing save tests updated to post `_version`. Not verified: Playwright two-context check (e2e runs on the :5433 DB that belongs to another project, so skipped); conflict screen not seen in a real browser; `bun run lint` only the pre-existing `project.inlang/.lix/README.md` prettier warning.
 - Session 4: docs only. README "Extensions" gained a "Concurrent edits" subsection (version token `recordVersion`, `updateRecord(..., { expectedVersion, base })`, `RecordConflictError`, `mergeRecordChanges`/`applyConflictPicks`); backlog ticket LIT-38 (Done) in `backlog/tasks/`. Verified: prettier clean on both files, check 0 errors, unit 321 pass. Not verified: `bun run lint` only the pre-existing `project.inlang/.lix/README.md` warning; no DB/client tests run (no code changed).
+- Session 5: fresh-eyes review of `94bf603..HEAD` against Design: version token, atomic `updateMany` guard, deleted vs changed, typed `RecordConflictError` (current, conflicts, last editor), pure merge + one retry, core form version/base + 409 per-field screen, exports for extensions all present; no code changes needed. Recorded gaps: (a) project links and mention resets are written in a second update after the guarded scalar write, so they are not version-checked and not atomic with it; (b) no true-parallel writer test; (c) conflict screen and Playwright two-context check not seen in a real browser. Verified: check 0 errors, unit 321, client 107, server 280 (throwaway postgres:17 on 127.0.0.1:5441 with migrations applied via DIRECT_URL override, stopped). `bun run lint` only the pre-existing `project.inlang/.lix/README.md` warning.
 
 ## Next step
-Step 5: fresh-eyes review of the whole branch (`git diff 94bf603..HEAD`) against the BATON "Design" section: fix or record gaps, run the full unit and client projects (and server with the throwaway postgres:17 on 5441, only `TEST_DATABASE_URL`), then set `Status: done` in this log.
+
+None. Status: done.
