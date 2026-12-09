@@ -34,5 +34,5 @@
     {/if}
   </div>
   {#if creator}<AvatarImage user={creator} class="size-7 shrink-0" />{/if}
-  {#if date}<span class="shrink-0 text-xs text-stone-500">{date}</span>{/if}
+  {#if date}<span class="shrink-0 text-xs text-stone-500 tabular-nums">{date}</span>{/if}
 </div>

@@ -64,7 +64,7 @@
         {outgoing ? m.safe_deft_orangutan_trust() : m.nice_game_dingo_support()}
       </span>
       {#if correspondent}
-        <PersonChip name={correspondent} color={type.color} compact class="min-w-0" />
+        <PersonChip name={correspondent} color={type.color} compact hand class="min-w-0" />
       {:else}
         <span class="font-hand text-lg text-stone-400">—</span>
       {/if}

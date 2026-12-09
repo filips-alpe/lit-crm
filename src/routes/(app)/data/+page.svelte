@@ -231,7 +231,7 @@
           class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-amber-800 hover:bg-amber-200"
           title={m.full_cute_chipmunk_amaze()}
         >
-          <span class="font-hand text-sm leading-none">{data.correspondentFilter}</span>
+          <span class="text-sm leading-none">{data.correspondentFilter}</span>
           <span aria-hidden="true">×</span>
         </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->

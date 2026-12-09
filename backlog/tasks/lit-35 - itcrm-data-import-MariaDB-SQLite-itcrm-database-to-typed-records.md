@@ -1,0 +1,73 @@
+---
+id: LIT-35
+title: 'itcrm data import: MariaDB/SQLite itcrm database to typed records'
+status: To Do
+assignee: []
+created_date: '2026-11-20 15:53'
+updated_date: '2026-11-20 15:54'
+labels:
+  - itcrm
+  - import
+  - migration
+milestone: m-2
+dependencies:
+  - LIT-20
+  - LIT-21
+  - LIT-23
+  - LIT-24
+  - LIT-25
+  - LIT-28
+  - LIT-29
+  - LIT-31
+  - LIT-33
+references:
+  - ~/projects/itcrm/docker/schema.sql
+  - ~/projects/itcrm/doc/data_auditing_trigger.sql
+  - ~/projects/itcrm/docker/seed.sql
+  - prisma/seed.ts
+  - scripts/rls-oracle.ts
+  - ~/conductor/archive-itcrm/data-database.sqlite
+priority: high
+type: feature
+ordinal: 31000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+One-shot (re-runnable) importer that loads an itcrm database into lit-crm. Ordered last on purpose: it targets the shapes the capability tickets create (custom fields and person relation LIT-25, projects LIT-20, saved filters LIT-21, soft-deleted records LIT-23, users with phone LIT-24, reminders LIT-28, templates LIT-29, attachments LIT-31 and annotations LIT-33). If the file/annotation tickets lag, split the file step into its own follow-up and ship the rest.
+
+Source: the current itcrm runtime is **SQLite** (`data/database.sqlite`, commit "Migrate from PostgreSQL to SQLite"), but the README and `doc/data_auditing_trigger.sql` still describe MariaDB and production data may still live there. Read an SQLite file directly and a MariaDB `mysqldump` (or a live MariaDB connection) through the same reader interface.
+
+Run as the owner connection (`prismaOwner`, like prisma/seed.ts and the seeds loader) outside the app; never commit real data (the archived `~/conductor/archive-itcrm/data-database.sqlite` is a candidate source copy: treat it as real data); require `--db` explicitly, never defaulting to DATABASE_URL.
+
+Mapping (verify against the final schema from the capability tickets):
+- Users -> User: Login -> username (lower-case; duplicates that differ only by case are reported, not merged), Name, Color, Phone; Status 1 and 99 -> ACTIVE, 0 and -1 -> INACTIVE; itcrm has no roles, so `--admin <login>` (required) sets isAdmin and the run fails if no admin would exist.
+- Types -> Type: Code, Description, Status; each type gets the same generated layout containing the itcrm record fields (IDDoc, TextOrder, TextType, PlaceTaken, PlaceDone, Note, BookNote, PriceNote, Sum, Hours, TotalPrice, Date, person, reminder range, project required), so the imported data looks like itcrm until the owner reshapes types.
+- Orders -> Project: Code, Description, Color, Status, IDUser -> creator.
+- Data -> Record: IDType, IDOrder -> project link, IDUser -> creator, RemindTo -> assignee, IDPerson -> person, text fields -> custom fields, Sum/Hours/TotalPrice -> sum/hours/total (rounded to 2 dp), Date -> date, AddDate -> createdAt, RemindDate/RemindDateEnd -> start/end, allDay, Status 1 -> ACTIVE, -1 -> INACTIVE, 10 -> template. Sentinel dates `0000-00-00` and `2000-00-00` -> null; local times are Europe/Riga -> UTC.
+- Changes (PHP `serialize()` diff map) and `data_auditing` (OLD-row copies) -> `lit_history` rows with their original timestamps and actors (a small PHP-unserialize reader in TS; the actor is the "id login" string). History is trigger-written, so the importer inserts as owner with the capture trigger disabled for the import transaction, and must be idempotent.
+- Filters -> records of the `saved-filter` type: the comma-separated id lists are remapped to the new ids, period preset ids to the new presets, `Search` kept.
+- photo_tagger -> annotations inside the `file` field value; files under `filelist.root` (`rindubildes/<id>.jpg`, order folders named by order code) -> `file` field values via the storage interface, behind a `--files <dir>` flag.
+- Dead tables (noma, nomasauto, parameters, audit, telegram_users, fileindex, session_storage, thumbcache) and the dead Data columns (Hidden, AdminEdit, Noma, Color) are skipped and said so in the report.
+
+Identity: itcrm integer ids are kept as alternate ids on records (`references`, migration record_alternate_ids, e.g. `itcrm:Data:123`); users, types and projects are matched on their unique natural keys (username, code), so a second run updates instead of duplicating.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 `bun run import:itcrm <sqlite file | mysqldump | mariadb url> --db <url> [--files <dir>] [--admin <login>] [--dry-run]` exists, is documented in README, and refuses unsafe targets
+- [ ] #2 --dry-run prints per-table counts (read, would create, would update, skipped) and every anomaly: dangling ids, duplicate logins by case, empty required fields, unparsable dates, unmapped statuses; it writes nothing
+- [ ] #3 A real run is idempotent (second run creates 0 rows) and transactional per table; a failure rolls back that table and leaves earlier ones intact
+- [ ] #4 Verification report after a run: row counts equal the source (by status), and sum(Sum), sum(Hours), sum(TotalPrice) per type equal the source within rounding
+- [ ] #5 History import preserves original timestamps and actors, including soft-delete/restore entries from the serialized Changes map; the history panel renders them; the capture trigger is re-enabled afterwards (asserted)
+- [ ] #6 The itcrm dev fixture (docker/seed.sql: 6 users, 8 orders, 8 types, 18 records) is imported in a Playwright e2e and the list, a record, a project and the calendar show it
+- [ ] #7 No secret or real personal data is read from or written to the repo; `faili/config/core.php` credentials are never used or logged
+- [ ] #8 The mapping table above is kept in docs (README section) and any deviation from it is written into the ticket notes
+<!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there, ids collide with main's LIT-7..LIT-16) holds one-paragraph itcrm-as-extension tickets; its LIT-9 (SQLite/MariaDB importer; it plans a script rather than core code and idempotent row-count reporting, both kept here) and LIT-7 (itcrm to lit-crm mapping doc: the mapping lives in this ticket's description and the gap analysis) covers the same ground. If that branch is revived, renumber its tickets and fold them into this one. This ticket takes the 'type capability' route (core capability, no itcrm-specific extension).
+<!-- SECTION:NOTES:END -->

@@ -43,7 +43,7 @@
         {#if date}<span class="shrink-0 text-[9px] text-stone-400">{date}</span>{/if}
       </div>
       {#if correspondent}
-        <PersonChip name={correspondent} color={type.color} class="min-w-0" />
+        <PersonChip name={correspondent} color={type.color} hand class="min-w-0" />
       {:else}
         <span class="font-hand text-lg text-stone-400">—</span>
       {/if}

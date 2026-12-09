@@ -31,7 +31,7 @@
   {#if correspondent}
     <PersonChip name={correspondent} color={type.color} class="shrink-0" />
   {:else}
-    <span class="font-hand text-lg text-stone-400">—</span>
+    <span class="text-stone-400">—</span>
   {/if}
   {#if titleText}
     <span class="truncate text-xs text-stone-500">{titleText}</span>

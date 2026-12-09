@@ -16,7 +16,7 @@
     style="background:{type.color}; color:{readableTextColor(type.color)}"
     >{outgoing ? m.safe_deft_orangutan_trust() : m.nice_game_dingo_support()}</span
   >
-  <span class="shrink-0 font-hand text-base text-stone-800">{correspondent ?? '—'}</span>
+  <span class="shrink-0 text-base text-stone-800">{correspondent ?? '—'}</span>
   {#if titleText}
     <span class="truncate text-stone-500">{titleText}</span>
   {/if}

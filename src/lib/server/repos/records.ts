@@ -5,6 +5,15 @@ import { FIELD_TYPES } from '$lib/fields/registry';
 import type { RecordOption } from '$lib/forms/recordOptions';
 import { AMOUNT_COLUMNS, recordAccess, withAccess } from '$lib/server/db/amounts';
 import { asForbidden, ForbiddenError } from '$lib/server/db/errors';
+import {
+  mergeRecordChanges,
+  RecordConflictError,
+  recordVersion,
+  sameValue,
+  type FieldConflict,
+  type LastEditor,
+  type RecordFields,
+} from '$lib/recordMerge';
 
 const person = {
   select: { id: true, username: true, name: true, color: true, avatarSeed: true },
@@ -452,9 +461,49 @@ export async function createRecord(input: CreateRecordInput) {
  * (sum, hours, total read as NULL) they are dropped from the input: writing the masked
  * NULL back would be refused, and an editor must not overwrite what they cannot see.
  */
-export async function updateRecord(id: string, input: UpdateRecordInput) {
+export interface UpdateRecordOptions {
+  /** The {@link recordVersion} the editor loaded. When given, a stale write never overwrites
+   *  silently: non-clashing changes merge, clashing ones throw {@link RecordConflictError}. */
+  expectedVersion?: string;
+  /** The record's field values as the editor loaded them. Needed to merge changes to different
+   *  fields; without it every field that differs from the current value counts as a conflict. */
+  base?: RecordFields;
+}
+
+/** Row values as plain data: Decimals become numbers so they compare with what an editor sends. */
+function plainRow(row: Record<string, unknown>): RecordFields {
+  const out: RecordFields = {};
+  for (const [k, v] of Object.entries(row)) out[k] = v instanceof Prisma.Decimal ? v.toNumber() : v;
+  return out;
+}
+
+async function lastEditorOf(id: string): Promise<LastEditor | null> {
+  try {
+    const rows = await prisma.$queryRaw<{ actorId: string | null; createdAt: Date }[]>`
+      SELECT "actorId", "createdAt" FROM lit_record_history(${id}, NULL::bigint, 1::int)`;
+    return rows[0] ? { userId: rows[0].actorId, at: rows[0].createdAt } : null;
+  } catch {
+    return null; // history not readable for this user: the editor stays unknown
+  }
+}
+
+export async function updateRecord(
+  id: string,
+  input: UpdateRecordInput,
+  options: UpdateRecordOptions = {},
+) {
   const access = (await recordAccess([id])).get(id);
-  if (!access?.canWrite) throw new ForbiddenError();
+  if (!access?.canWrite) {
+    // A record the editor can no longer see is gone as far as they can tell: report that as a
+    // conflict (deleted) rather than a permission error, so their typed input can be kept.
+    if (
+      options.expectedVersion !== undefined &&
+      !(await prisma.record.findUnique({ where: { id }, select: { id: true } }))
+    ) {
+      throw new RecordConflictError({ current: null });
+    }
+    throw new ForbiddenError();
+  }
   const rest: UpdateRecordInput = { ...input };
   if (access.amountsMasked) for (const col of AMOUNT_COLUMNS) delete rest[col];
 
@@ -491,23 +540,87 @@ export async function updateRecord(id: string, input: UpdateRecordInput) {
     const current = await prisma.record.findUnique({ where: { id }, select: { text: true } });
     textChanged = (current?.text ?? null) !== (rest.text ?? null);
   }
-  const data = {
-    ...(projects ? { projects } : {}),
-    ...(textChanged ? { mentions: { deleteMany: {} } } : {}),
+  const scalars: Record<string, unknown> = {
     // Relation FKs are written as scalars on update (null clears the link).
     ...(creatorId !== undefined ? { creatorId } : {}),
     ...(assigneeId !== undefined ? { assigneeId } : {}),
     ...(recordId !== undefined ? { recordId } : {}),
     ...writableColumns(rest),
   };
+  const nested = {
+    ...(projects ? { projects } : {}),
+    ...(textChanged ? { mentions: { deleteMany: {} } } : {}),
+  };
+  const data = { ...nested, ...scalars };
   let updated;
   try {
-    updated = await prisma.record.update({ where: { id }, data });
+    if (options.expectedVersion === undefined) {
+      updated = await prisma.record.update({ where: { id }, data });
+    } else {
+      updated = await updateGuarded(id, scalars, nested, options);
+    }
   } catch (e) {
     if (asForbidden(e)) throw new ForbiddenError();
     throw e;
   }
   return (await withAccess([updated]))[0];
+}
+
+/**
+ * Write only if the record is still at `expectedVersion` (atomic `updateMany` on `updatedAt`).
+ * A stale version is merged field by field when `base` is known; a lost race is retried once
+ * against the fresh row. Otherwise throws {@link RecordConflictError}.
+ */
+async function updateGuarded(
+  id: string,
+  scalars: Record<string, unknown>,
+  nested: object,
+  options: UpdateRecordOptions,
+) {
+  let version = options.expectedVersion as string;
+  let write = scalars;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await prisma.record.findUnique({ where: { id } });
+    if (!row) throw new RecordConflictError({ current: null });
+    if (recordVersion(row.updatedAt) !== version) {
+      const current = plainRow(row);
+      let conflicts: FieldConflict[];
+      if (options.base) {
+        const result = mergeRecordChanges(options.base, current, scalars);
+        if (result.kind === 'merged') {
+          write = result.merged;
+          conflicts = [];
+        } else if (result.kind === 'conflict') {
+          conflicts = result.conflicts;
+        } else {
+          throw new RecordConflictError({ current: null });
+        }
+      } else {
+        conflicts = Object.keys(scalars)
+          .filter((f) => scalars[f] !== undefined && !sameValue(scalars[f], current[f]))
+          .map((f) => ({ field: f, base: undefined, current: current[f], incoming: scalars[f] }));
+        write = {};
+      }
+      if (conflicts.length) {
+        throw new RecordConflictError({ current, conflicts, lastEditor: await lastEditorOf(id) });
+      }
+      version = recordVersion(row.updatedAt);
+    }
+    const res = await prisma.record.updateMany({
+      where: { id, updatedAt: new Date(version) },
+      data: write,
+    });
+    if (res.count === 1) {
+      const fresh = await prisma.record.update({ where: { id }, data: nested });
+      return fresh;
+    }
+    // Someone wrote between our read and the guarded write: look again (once).
+  }
+  const row = await prisma.record.findUnique({ where: { id } });
+  throw new RecordConflictError({
+    current: row ? plainRow(row) : null,
+    lastEditor: row ? await lastEditorOf(id) : null,
+  });
 }
 
 /** Hard-delete a record; its project links cascade. Whoever may write the record may delete

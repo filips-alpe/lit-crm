@@ -47,6 +47,23 @@ export function buildRecordFormSchema(layout: FormLayout) {
   });
 }
 
+/** The edit form: the record form plus the concurrency token the editor loaded (`_version`, the
+ *  record's `recordVersion`) and the values they started from (`_base`, JSON). Both ride along
+ *  in the posted form so the save can refuse or merge a stale write. */
+export function buildRecordEditSchema(layout: FormLayout) {
+  return buildRecordFormSchema(layout).extend({
+    _version: z.string().optional(),
+    _base: z.string().optional(),
+  });
+}
+
+/** The loaded values as the editor's base: the layout columns only, as JSON. */
+export function editBaseJson(values: Record<string, unknown>): string {
+  const { projectIds: _projectIds, _version, _base, ...columns } = values;
+  (void _projectIds, void _version, void _base);
+  return JSON.stringify(columns);
+}
+
 /** Form defaults for a new record: layout defaults plus an empty project list. */
 export function recordFormDefaults(layout: FormLayout): Record<string, unknown> {
   return { ...defaultsFromLayout(layout), projectIds: [] };

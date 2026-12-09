@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { prisma } from '$lib/prisma';
+import { prisma, prismaOwner } from '$lib/prisma';
+import { runAs } from '$lib/server/db/context';
 import { addType } from '$lib/server/repos/types';
 import { createRecord, getRecordById } from '$lib/server/repos/records';
 import { actions, load } from './+page.server';
+import { recordVersion } from '$lib/recordMerge';
 
 const textLayout = {
   fields: [
@@ -29,6 +31,11 @@ function loadEvent(url: string, id: string, user: { id: string }) {
   return { url: new URL(url, 'http://localhost'), params: { id }, locals: { user } } as never;
 }
 
+async function versionOf(id: string): Promise<string> {
+  const row = await prismaOwner.record.findUniqueOrThrow({ where: { id } });
+  return recordVersion(row.updatedAt);
+}
+
 function postEvent(url: string, id: string, user: { id: string }, form: Record<string, string>) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(form)) fd.set(k, v);
@@ -45,6 +52,25 @@ describe('/data/[id] load', () => {
     const user = await makeUser();
     await expect(load(loadEvent('/data/nope', 'nope', user))).rejects.toMatchObject({
       status: 404,
+    });
+  });
+
+  it('ships the record history, newest first, for the signed-in user', async () => {
+    const admin = await prismaOwner.user.create({
+      data: { username: `h-${Date.now()}`, name: 'Hist', isAdmin: true },
+    });
+    const type = await addType({ code: 'HIST', layout: textLayout });
+    const rec = await createRecord({ typeId: type.id, note: 'n' });
+    await runAs(admin.id, async () => {
+      await prisma.record.update({ where: { id: rec.id }, data: { title: 'one' } });
+      await prisma.record.update({ where: { id: rec.id }, data: { title: 'two' } });
+      const data = (await load(loadEvent(`/data/${rec.id}`, rec.id, admin))) as {
+        history: { entries: { action: string; actorName: string; values: unknown }[] };
+      };
+      expect(data.history.entries.map((e) => [e.action, e.actorName, e.values])).toEqual([
+        ['UPDATE', 'Hist', { title: 'two' }],
+        ['UPDATE', 'Hist', { title: 'one' }],
+      ]);
     });
   });
 
@@ -194,7 +220,11 @@ describe('/data/[id] save action', () => {
     const rec = await createRecord({ typeId: type.id, note: 'n' });
 
     await actions.save(
-      postEvent(`/data/${rec.id}`, rec.id, user, { title: 'Edited', text: 'New body' }),
+      postEvent(`/data/${rec.id}`, rec.id, user, {
+        title: 'Edited',
+        text: 'New body',
+        _version: await versionOf(rec.id),
+      }),
     );
 
     const after = await getRecordById(rec.id);
@@ -214,6 +244,7 @@ describe('/data/[id] save action', () => {
       const url = `/data/${rec.id}`;
       const fd = new FormData();
       fd.set('title', 'T');
+      fd.set('_version', await versionOf(rec.id));
       fd.append('projectIds', bad);
       const result = (await actions.save({
         url: new URL(url, 'http://localhost'),
@@ -240,6 +271,7 @@ describe('/data/[id] save action', () => {
     const url = `/data/${rec.id}`;
     const fd = new FormData();
     fd.set('title', 'T');
+    fd.set('_version', await versionOf(rec.id));
     fd.append('projectIds', p2.id);
     const event = {
       url: new URL(url, 'http://localhost'),
@@ -258,5 +290,112 @@ describe('/data/[id] save action', () => {
     await expect(
       actions.save(postEvent('/data/nope', 'nope', user, { title: 'x' })),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  describe('concurrent edits', () => {
+    async function twoEditors(code: string) {
+      const user = await makeUser();
+      const type = await addType({ code, layout: textLayout });
+      const rec = await createRecord({ typeId: type.id, title: 'A', text: 'x', note: 'n' });
+      const version = await versionOf(rec.id);
+      const base = JSON.stringify({ title: 'A', text: 'x' });
+      return { user, rec, version, base };
+    }
+
+    it('refuses a save without a version token', async () => {
+      const { user, rec } = await twoEditors('CE0');
+      const result = (await actions.save(
+        postEvent(`/data/${rec.id}`, rec.id, user, { title: 'B' }),
+      )) as { status: number };
+      expect(result.status).toBe(400);
+      expect((await getRecordById(rec.id))?.title).toBe('A');
+    });
+
+    it('merges a stale save that touches different fields', async () => {
+      const { user, rec, version, base } = await twoEditors('CE1');
+      await actions.save(
+        postEvent(`/data/${rec.id}`, rec.id, user, {
+          title: 'A',
+          text: 'theirs',
+          _version: version,
+          _base: base,
+        }),
+      );
+      const result = (await actions.save(
+        postEvent(`/data/${rec.id}`, rec.id, user, {
+          title: 'mine',
+          text: 'x',
+          _version: version,
+          _base: base,
+        }),
+      )) as { form: { message?: { saved?: boolean }; data: { text?: string; _version?: string } } };
+      expect(result.form.message?.saved).toBe(true);
+      const after = await getRecordById(rec.id);
+      expect(after?.title).toBe('mine');
+      expect(after?.text).toBe('theirs');
+      // The returned form shows the merged record at its new version.
+      expect(result.form.data.text).toBe('theirs');
+      expect(result.form.data._version).toBe(await versionOf(rec.id));
+    });
+
+    it('answers 409 with both values for a clashing field and writes nothing', async () => {
+      const { user, rec, version, base } = await twoEditors('CE2');
+      await actions.save(
+        postEvent(`/data/${rec.id}`, rec.id, user, {
+          title: 'theirs',
+          text: 'x',
+          _version: version,
+          _base: base,
+        }),
+      );
+      const result = (await actions.save(
+        postEvent(`/data/${rec.id}`, rec.id, user, {
+          title: 'mine',
+          text: 'typed',
+          _version: version,
+          _base: base,
+        }),
+      )) as {
+        status: number;
+        data: {
+          form: {
+            data: { title?: string; text?: string };
+            message?: {
+              conflict?: {
+                deleted: boolean;
+                version: string;
+                fields: { field: string; label: string; current: unknown; incoming: unknown }[];
+              };
+            };
+          };
+        };
+      };
+      expect(result.status).toBe(409);
+      const conflict = result.data.form.message?.conflict;
+      expect(conflict?.deleted).toBe(false);
+      expect(conflict?.version).toBe(await versionOf(rec.id));
+      expect(conflict?.fields).toMatchObject([
+        { field: 'title', label: 'Title', current: 'theirs', incoming: 'mine' },
+      ]);
+      // The typed input stays in the returned form; the database keeps the other editor's value.
+      expect(result.data.form.data).toMatchObject({ title: 'mine', text: 'typed' });
+      const after = await getRecordById(rec.id);
+      expect(after?.title).toBe('theirs');
+      expect(after?.text).toBe('x');
+    });
+
+    it('reports a deleted record as a conflict', async () => {
+      const { user, rec, version, base } = await twoEditors('CE3');
+      await prismaOwner.record.delete({ where: { id: rec.id } });
+      await expect(
+        actions.save(
+          postEvent(`/data/${rec.id}`, rec.id, user, {
+            title: 'mine',
+            _version: version,
+            _base: base,
+          }),
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    });
   });
 });

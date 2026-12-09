@@ -70,6 +70,17 @@ bun run ext uninstall <id>
 
 `uninstall` removes the routes folder too. Extensions run as code in the app, so only install ones you trust.
 
+### Concurrent edits
+
+Core refuses stale record writes instead of overwriting them. An extension route that edits records opts in with the same pieces the core form uses:
+
+- **Version token**: `recordVersion(record.updatedAt)` from `$lib/recordMerge` (the `updatedAt` as an ISO string, millisecond precision). Send it to the browser with the form and post it back.
+- **Write**: `updateRecord(id, input, { expectedVersion, base })` from `$lib/server/repos/records`. `base` is the record's field values as the editor loaded them (post it as JSON next to the version). The write is atomic (`updateMany` guarded on `updatedAt`), runs through the same access path, RLS and history entry as before, and retries once if it loses a race. Without `expectedVersion` it behaves as before (blind write), so existing callers keep working.
+- **Result**: changes to different fields merge automatically. If the same field was changed to a different value, `updateRecord` throws `RecordConflictError` (`$lib/recordMerge`) with `current` (the record as stored now, `null` and `deleted` when it is gone or no longer visible), `conflicts` (`{ field, base, current, incoming }` per clash) and `lastEditor` (`{ userId, at }` from history, or `null`). Nothing is written on conflict; show both values and let the user pick, keeping their typed input.
+- **Helpers** from `$lib/recordMerge`: `mergeRecordChanges(base, current, incoming)` is the pure three-way merge, and `applyConflictPicks(values, base, conflicts, picks)` turns per-field `mine`/`theirs` choices into form values and a rebased `base` to resubmit at the current version.
+
+The core record page (`/data/[id]`) answers a conflict with HTTP 409 and the `RecordConflict` screen; use it as the reference.
+
 The `franklin` extension (in lit-crm-seeds) provides the renderers for the demo types and a dashboard for each demo user.
 
 ## Testing
@@ -196,7 +207,7 @@ The Groundtruth gateway in `groundtruth/delivery/lit-crm-gateway` connects as th
 
 ## Record history
 
-Every change a signed-in user makes to a record, or to its project links, is written to `lit_history` by database triggers (migration `record_history`): the row after an insert or update, the row as it was for a delete, and for an update the names of the columns that changed (`changed`, `updatedAt` excluded; a save that changes nothing else writes nothing). There is no UI yet and no backfill: **history starts when the migration is deployed**. The table is closed (row-level security with no policy, every privilege revoked from the app and the gateway); the only door is `lit_record_history(record_id, before_id, max_rows)`, which the app role may call.
+Every change a signed-in user makes to a record, or to its project links, is written to `lit_history` by database triggers (migration `record_history`): the row after an insert or update, the row as it was for a delete, and for an update the names of the columns that changed (`changed`, `updatedAt` excluded; a save that changes nothing else writes nothing). The record page (`/data/[id]`) shows the first page (50, newest first) in a History panel under the record; older pages load with a Load more button (`GET /data/[id]/history?before=`). There is no backfill: **history starts when the migration is deployed**. The table is closed (row-level security with no policy, every privilege revoked from the app and the gateway); the only door is `lit_record_history(record_id, before_id, max_rows)`, which the app role may call.
 
 - **Actors are unverified until real authentication.** The actor is `app.user_id`, which comes from the username-only login (see F4 in "Known limits"): anyone who can reach `/login` can act, and be recorded, as any user. The history is as trustworthy as the login.
 - **Owner writes are not logged.** With no acting user (seeds, scripts, the oracle, migrations, or an unknown or inactive user id) nothing is captured. Only what users did through the app is history.

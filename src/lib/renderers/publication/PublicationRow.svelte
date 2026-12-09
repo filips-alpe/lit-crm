@@ -22,7 +22,7 @@
 <RowShell {creator} {createdAt} {status}>
   <span class="h-4 w-0.5 shrink-0" style="background:{type.color}" aria-hidden="true"></span>
   {#if present(title)}
-    <span class="truncate font-display text-stone-900 italic">“{asText(title.value)}”</span>
+    <span class="truncate text-stone-900 italic">“{asText(title.value)}”</span>
   {:else}
     <span class="text-stone-400">—</span>
   {/if}
