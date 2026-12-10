@@ -145,4 +145,35 @@ test.describe('calendar (LIT-30)', () => {
     await expect(page.getByLabel('Start')).toHaveValue('2030-05-06T14:00');
     expect(alice.id).toBeTruthy();
   });
+
+  test('clicking an empty week slot offers a schedulable type and opens a new record with that start', async ({
+    page,
+    db,
+  }) => {
+    const type = await makeType(db);
+    const alice = await db.user.findUniqueOrThrow({ where: { username: 'alice' } });
+    await loginAs(page, 'alice');
+    await openWeek(page, alice.id);
+
+    // Monday 2030-05-06, the 14:00 row: an empty slot (no event there).
+    const col = await page.locator('.fc-timegrid-col[data-date="2030-05-06"]').boundingBox();
+    const lane = page.locator('.fc-timegrid-slot-lane[data-time="14:00:00"]');
+    await lane.scrollIntoViewIfNeeded();
+    const row = await lane.boundingBox();
+    if (!col || !row) throw new Error('calendar grid not rendered');
+    await page.mouse.click(col.x + col.width / 2, row.y + row.height / 2);
+
+    // Several schedulable types -> an in-page picker; exactly one -> straight to the form.
+    const picker = page
+      .getByRole('group')
+      .filter({ has: page.getByRole('button', { name: type.code }) });
+    await expect(picker.or(page.getByLabel('Start'))).toBeVisible();
+    if (await picker.isVisible()) {
+      await picker.getByRole('button', { name: type.code }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`/record\\?.*type=${type.id}`));
+    await expect(page).toHaveURL(/start=2030-05-06/);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByLabel('Start')).toHaveValue(/^2030-05-06T\d\d:00/);
+  });
 });

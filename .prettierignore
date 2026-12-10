@@ -19,3 +19,7 @@ project.inlang/README.md
 # Tooling state
 .omc/
 .workflow/
+
+# Baton runner files
+BATON.md
+BATON.log.md

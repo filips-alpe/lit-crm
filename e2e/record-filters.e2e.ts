@@ -343,7 +343,10 @@ test.describe('record list totals, sort, page size and table view (LIT-22)', () 
     await page.getByTestId('sort-by').click();
     await page.waitForURL(/by=date/);
     await page.waitForLoadState('networkidle');
-    await expect(table.locator('thead th').nth(1)).toHaveText('Date');
+    // The date column (after the LIT-26 selection column and Type) names the sort key.
+    await expect(
+      table.getByRole('columnheader', { name: 'Date', exact: true }).first(),
+    ).toBeVisible();
     // Record date, newest first: r2 (tomorrow), r1 (today), r3 (40 days ago).
     expect(titles(await order())).toEqual(['beta', 'alpha', 'gamma']);
 
