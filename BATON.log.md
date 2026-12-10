@@ -41,4 +41,8 @@ Status: active
 
 ## Next step
 
-Order step 5 in BATON.md (oracle part 1: remove `ownerStep` and its flags/help, and the `!r.ownerId` filter in `probeUser`; 5 generated seeds, 0 mismatches). Inventory section B "Oracle". Then steps 6-12 in order. Known red until then: `handOff.server.test.ts` x2 (step 8), `itcrm.history.test.ts` owner-period test (step 10).
+Session 29 (Order step 5) committed after the owner decision (BATON.md "fifth baton"): accepted with 0 mismatches outside files. NEXT: Order step 7 (oracle files), then step 6, then 8 onward. Session 29 details: `scripts/rls-oracle.ts` without `ownerStep` (and its call and log field; it had no flags or help) and without the gateway `!r.ownerId` filter. check 0 errors, eslint + prettier clean on the file, unit 620/620.
+
+What failed: step 5's own check. 5 generated seeds (`--db postgresql://postgres:pw@127.0.0.1:5441/lit_rls_admin`, the db must exist first) give 328 mismatches, not 0. Every one involves files: link/mention inserts on `fl*` records, soft delete of `fl*` records, "rename an attachment as a non-admin", and history paging reads (file rows, C3 rule). The cause is that steps 3/4 changed the DB file rules while `buildOracle` still models the parent rule until Order step 7. Baseline at HEAD (same seeds, `ownerStep` still in): 701 mismatches, the same failure categories plus 35 owner/hand-off ones. So this step adds no new failure category. Outputs are in `.workflow/scratch/s29-oracle.txt` and `s29-oracle-base.txt`.
+
+Owner decision taken: commit step 5 as is, run step 7 before step 6 (both then strict 0). Known red until then: `handOff.server.test.ts` x2 (step 8), `itcrm.history.test.ts` owner-period test (step 10).

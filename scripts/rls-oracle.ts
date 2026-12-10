@@ -548,11 +548,9 @@ async function probeUser(
 ) {
   const uid = e.userId;
   const L = (what: string, role: string) => `${what} [${role}, user ${uid || '(anonymous)'}]`;
-  // the gateway sees active records only, and never an owned one (LIT-25)
+  // the gateway sees active records only, never a file
   const activeOnly = new Set(
-    w.records
-      .filter((r) => r.status === 'ACTIVE' && !r.ownerId && r.typeId !== FILE_TYPE)
-      .map((r) => r.id),
+    w.records.filter((r) => r.status === 'ACTIVE' && r.typeId !== FILE_TYPE).map((r) => r.id),
   );
   const activeProj = new Set(w.projects.filter((p) => p.status === 'ACTIVE').map((p) => p.id));
   const inter = (s: Set<string>, keep: Set<string>) => [...s].filter((x) => keep.has(x));
@@ -2750,145 +2748,6 @@ async function loadGenerated(c: pg.Client) {
   }
 }
 
-// ---------- owner-only records (LIT-25) ----------
-/**
- * Inside a savepoint (rolled back) a few percent of the records get a random owner, set by the
- * connection owner. Then every user (and nobody) is probed against the oracle again, which now
- * knows that an owned record belongs to its owner alone. Then the hand-off: lit_record_hand_off
- * lands exactly when the actor may write the record; afterwards only the new owner sees the
- * record (lit_app), the gateway never does, the amounts view agrees, and the history door shows
- * the hand-off to the new owner only (nothing to the former writer or an admin). The gateway,
- * and a caller who cannot write the record, are refused.
- */
-async function ownerStep(
-  c: pg.Client,
-  w: World,
-  rng: Rng,
-  counters: { users: number },
-): Promise<string> {
-  const everyone = w.users.map((u) => u.id);
-  if (everyone.length < 2 || w.records.length < 2) return 'owner: no data';
-  const owned = new Set<string>();
-  const handOffs = { landed: 0, refused: 0 };
-  await savepoint(c, async () => {
-    await c.query('reset role');
-    const n = Math.max(2, Math.ceil(w.records.length * 0.03));
-    // a file has no owner of its own (it follows its parent; a check refuses one)
-    const ownable = w.records.filter((r) => r.typeId !== FILE_TYPE);
-    for (let i = 0; i < n; i++) owned.add(pick(rng, ownable).id);
-    for (const rid of owned)
-      await c.query(`update lit_record set "ownerId" = $1 where id = $2`, [
-        pick(rng, everyone),
-        rid,
-      ]);
-    const w2 = await loadWorld(c);
-    const oracle = buildOracle(w2);
-    for (const u of [...everyone, '']) await probeUser(c, w2, oracle(u), rng, counters);
-
-    const isActive = (uid: string) => w2.users.some((u) => u.id === uid && u.status === 'ACTIVE');
-    const readable = async (role: string, uid: string, rid: string) => {
-      await c.query('reset role');
-      await setActor(c, role, uid);
-      return (await c.query('select id from lit_record where id = $1', [rid])).rowCount === 1;
-    };
-    const inAmounts = async (uid: string, rid: string) => {
-      await c.query('reset role');
-      await setActor(c, 'lit_app', uid);
-      return (
-        (await c.query('select 1 from lit_record_amount where "recordId" = $1', [rid])).rowCount ===
-        1
-      );
-    };
-    const historyRows = async (uid: string, rid: string) => {
-      await c.query('reset role');
-      await setActor(c, 'lit_app', uid);
-      return (await c.query('select id from lit_record_history($1)', [rid])).rowCount ?? 0;
-    };
-    for (let i = 0; i < 10; i++) {
-      const actor = pick(rng, everyone);
-      const ea = oracle(actor);
-      const writable = [...ea.recWritable].filter((id) => ownable.some((r) => r.id === id));
-      const rid = i % 2 === 0 && writable.length ? pick(rng, writable) : pick(rng, ownable).id;
-      const before = w2.records.find((r) => r.id === rid)!.ownerId;
-      const target = pick(rng, everyone);
-      const L = (what: string) =>
-        `owner hand-off: ${what} [actor ${actor}, record ${rid}, to ${target}]`;
-      await savepoint(c, async () => {
-        await c.query('reset role');
-        await setActor(c, 'lit_app', actor);
-        await c.query('savepoint ho');
-        let landed = true;
-        try {
-          await c.query('select lit_record_hand_off($1, $2)', [rid, target]);
-          await c.query('release savepoint ho');
-        } catch {
-          landed = false;
-          await c.query('rollback to savepoint ho');
-          await c.query('release savepoint ho');
-        }
-        expect(
-          L('lands iff the actor may write it'),
-          landed === ea.recWritable.has(rid),
-          `landed ${landed}`,
-        );
-        if (!landed) {
-          handOffs.refused++;
-          return;
-        }
-        handOffs.landed++;
-        for (const observer of [actor, target, ...everyone.slice(0, 3), '']) {
-          const want = observer !== '' && observer === target && isActive(observer);
-          expect(
-            L(`only the new owner sees it (observer ${observer || 'anonymous'})`),
-            (await readable('lit_app', observer, rid)) === want,
-          );
-          expect(
-            L(`the gateway never sees it (observer ${observer || 'anonymous'})`),
-            !(await readable('lit_gateway', observer, rid)),
-          );
-          expect(
-            L(`amounts view agrees (observer ${observer || 'anonymous'})`),
-            (await inAmounts(observer, rid)) === want,
-          );
-          // a no-op hand-off (already owned by the target) writes no history row
-          const rows = await historyRows(observer, rid);
-          if (!want)
-            expect(
-              L(`history empty (observer ${observer || 'anonymous'})`),
-              rows === 0,
-              `rows ${rows}`,
-            );
-          else if (before !== target)
-            expect(L('history shows the hand-off to the new owner'), rows >= 1, `rows ${rows}`);
-        }
-        // an admin may redact the record's history only as its owner (it has history now when
-        // the hand-off changed the owner)
-        if (before !== target)
-          for (const admin of w2.users.filter((u) => u.isAdmin && isActive(u.id)).slice(0, 2)) {
-            await c.query('reset role');
-            await setActor(c, 'lit_app', admin.id);
-            const r = await tryRun(c, `select lit_history_redact($1, array['title'])`, [rid]);
-            expect(
-              L(`admin ${admin.id} redacts only as the owner`),
-              r.ok === (admin.id === target),
-              JSON.stringify(r),
-            );
-          }
-      });
-      // a caller who cannot write the record, and the gateway, are refused
-      await savepoint(c, async () => {
-        await c.query('reset role');
-        await setActor(c, 'lit_gateway', actor);
-        const g = await tryRun(c, 'select lit_record_hand_off($1, $2)', [rid, target]);
-        expect(L('gateway refused'), !g.ok, JSON.stringify(g));
-      });
-      await c.query('reset role');
-    }
-  });
-  await c.query('reset role');
-  return `owner ${owned.size} owned, hand-offs ${handOffs.landed} landed, ${handOffs.refused} refused`;
-}
-
 async function runMode(
   serverUrl: string,
   mode: 'generated' | 'franklin',
@@ -2939,12 +2798,11 @@ async function runMode(
       await negativeChecks(c, w, oracle, rng);
       const soft = await softDeleteStep(c, w, oracle, rng);
       const projHist = await projectHistoryStep(c, w, oracle, rng);
-      const ownerRes = await ownerStep(c, w, rng, counters);
       const tHist = Date.now();
       const hist = await historyPhase(c, w, seed);
       const histMs = Date.now() - tHist;
       log(
-        `[${mode}] seed ${seed}: ${w.users.length} users (${w.users.filter((x) => x.isAdmin).length} admin, ${w.users.filter((x) => x.status !== 'ACTIVE').length} inactive), ${w.grants.length} grants, ${w.groupIds.length} groups, mismatches ${failures - failBefore}; ${soft}; ${projHist}; ${ownerRes}; history: ${hist} (${(histMs / 1000).toFixed(1)}s)`,
+        `[${mode}] seed ${seed}: ${w.users.length} users (${w.users.filter((x) => x.isAdmin).length} admin, ${w.users.filter((x) => x.status !== 'ACTIVE').length} inactive), ${w.grants.length} grants, ${w.groupIds.length} groups, mismatches ${failures - failBefore}; ${soft}; ${projHist}; history: ${hist} (${(histMs / 1000).toFixed(1)}s)`,
       );
     } finally {
       await c.query('rollback');

@@ -40,6 +40,11 @@ Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existi
 - Kept: hidden files are admin-only (like any record), the gateway never sees a file, no file attached to a file, no record changes into or out of the `file` type, deleting a record deletes its files.
 - Likely to go away (step 1 must confirm): `lit_record_unreadable_files` and the `file_readable` restrictive policies, since the normal policies then cover files. Amount reads of a file follow the same normal rules.
 
+## Owner decision (2026-12-10, fifth baton): oracle step order
+
+- Step 5 is accepted with "0 mismatches outside files" (328, all file rows; HEAD baseline 701 with the same file categories) and committed as is.
+- Run Order step 7 BEFORE step 6. Step 7's check (10 seeds, `--mutate` smoke, 0 mismatches) is strict; step 6 then runs after it with its own strict 0, so file mismatches never hide a missed owner door. Order after step 5: 7, 6, 8, 9, 10, 11, 12.
+
 ## Open owner decisions (do NOT guess, do NOT queue work for them)
 
 - A or B for the remaining slowness: (A) a point-check function `lit_record_can(id, mode)` for insert policies and history, or (B) trim the oracle. Decide after step 10 timings.
