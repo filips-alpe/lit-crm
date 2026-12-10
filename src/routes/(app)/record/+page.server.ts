@@ -22,6 +22,8 @@ import { handedOffLocation } from '$lib/records/handOff';
 import { listTemplatesForType, TemplateTypeMissingError } from '$lib/server/repos/templates';
 import { templatePrefill } from '$lib/records/templates';
 import { resolveUserOptions } from '$lib/server/repos/users';
+import { parseSlotPrefill } from '$lib/records/calendarView';
+import { isSchedulable } from '$lib/records/schedule';
 
 async function loadLayout(url: URL): Promise<{ id: string; layout: FormLayout } | null> {
   const id = url.searchParams.get('type');
@@ -38,6 +40,12 @@ export const load: PageServerLoad = async (event) => {
   if (!selected) return { form: null, layout: null, typeId: null, templates: [] };
 
   const initial = recordFormDefaults(selected.layout);
+  // The calendar's empty-slot click (LIT-30) opens the form with `start` (and all-day) filled in.
+  const slot = parseSlotPrefill(event.url.searchParams);
+  if (slot && isSchedulable(selected.layout)) {
+    initial.start = slot.start;
+    initial.allDay = slot.allDay;
+  }
   // A blank form shows no errors until it is posted (a required project or field is not yet wrong).
   const form = await superValidate(initial, zod4(buildRecordFormSchema(selected.layout)), {
     errors: false,

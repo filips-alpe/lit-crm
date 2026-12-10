@@ -4,9 +4,9 @@ import { sortNavItems } from '$extensions/collect';
 import type { NavItem } from './types';
 
 /** Ids of the built-in links; an extension's nav item may not reuse them. */
-export const BUILTIN_NAV_IDS = ['data', 'projects', 'types', 'admin'] as const;
+export const BUILTIN_NAV_IDS = ['data', 'projects', 'calendar', 'types', 'admin'] as const;
 
-/** The built-in links (`order` 100, 150, 200, 300), in the same shape an extension's are. */
+/** The built-in links (`order` 100, 150, 160, 200, 300), in the same shape an extension's are. */
 export function builtinNavItems(): NavItem[] {
   return [
     {
@@ -20,6 +20,12 @@ export function builtinNavItems(): NavItem[] {
       href: resolve('/(app)/projects'),
       label: () => m.mellow_vexed_liger_aspire(),
       order: 150,
+    },
+    {
+      id: 'calendar',
+      href: resolve('/(app)/calendar'),
+      label: () => m.crazy_still_penguin_forgive(),
+      order: 160,
     },
     {
       id: 'types',

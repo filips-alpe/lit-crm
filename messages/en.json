@@ -492,5 +492,12 @@
   "fancy_smug_bullock_dazzle": "The action was refused. Check the form.",
   "large_small_shell_tickle": "Mode",
   "kind_candid_penguin_dare": "Dismiss",
-  "blue_full_weasel_stab": "Choose a project"
+  "blue_full_weasel_stab": "Choose a project",
+  "crazy_still_penguin_forgive": "Calendar",
+  "green_aware_weasel_win": "You cannot change this record.",
+  "glad_sad_mule_grasp": "Someone else changed this record. Reload the calendar to see the latest.",
+  "same_dirty_gopher_play": "Could not reschedule this event.",
+  "happy_mellow_swallow_gleam": "Could not load events.",
+  "extra_jumpy_puma_feast": "New record on {date}",
+  "slimy_main_poodle_jolt": "Choose a type for the new record"
 }
