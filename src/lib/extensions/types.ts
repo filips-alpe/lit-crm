@@ -77,6 +77,15 @@ export interface RecordActionProps {
   type: { code: string; color: string; iconSeed: string | null; rendererId?: string | null };
 }
 
+/** What the list knows that a bulk action may need (LIT-26). */
+export interface BulkContext {
+  /** Text fields of the one type the list is showing; empty for a mixed list. */
+  fields: { id: string; label: string }[];
+  /** Whether the list shows soft-deleted records (then Restore applies, not Deactivate). */
+  includeDeleted: boolean;
+  projects: { id: string; code: string }[];
+}
+
 /** What a `bulk` action receives: the records ticked on `/data` (LIT-26). */
 export interface BulkActionProps {
   /** Always `bulk`. */
@@ -87,6 +96,7 @@ export interface BulkActionProps {
   search: string;
   /** Call after the action changed records, so the list reloads; keeps or clears the selection. */
   onchanged?: (options?: { clearSelection?: boolean }) => void;
+  list?: BulkContext;
 }
 
 /** An action an extension adds to a record, rendered wherever its `placement` is shown. */

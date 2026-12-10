@@ -1,5 +1,6 @@
 <script lang="ts">
   import { bulkActions } from '$extensions/recordActions';
+  import type { BulkContext } from '$lib/extensions/types';
   import type { ResolvedSelection } from '$lib/records/selection';
   import * as m from '$lib/paraglide/messages.js';
 
@@ -15,6 +16,7 @@
     onselectall,
     onclear,
     onchanged,
+    list,
   }: {
     ids: string[];
     /** How many records the current list query matches in all. */
@@ -28,6 +30,7 @@
     onselectall: () => void;
     onclear: () => void;
     onchanged: (options?: { clearSelection?: boolean }) => void;
+    list?: BulkContext;
   } = $props();
 
   const actions = bulkActions();
@@ -58,7 +61,7 @@
       <span role="alert" class="text-xs text-red-700">{m.dizzy_day_poodle_strive()}</span>
     {/if}
     {#each actions as action (action.id)}
-      <action.component placement="bulk" {ids} {search} {onchanged} />
+      <action.component placement="bulk" {ids} {search} {onchanged} {list} />
     {/each}
     <button type="button" class="ml-auto underline" onclick={onclear}>
       {m.dizzy_helpful_cougar_hug()}

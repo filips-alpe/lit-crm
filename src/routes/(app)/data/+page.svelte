@@ -462,6 +462,7 @@
     onselectall={selectAllMatching}
     onclear={clearSelection}
     onchanged={bulkChanged}
+    list={data.bulk}
   />
   {#if rowError}
     <p

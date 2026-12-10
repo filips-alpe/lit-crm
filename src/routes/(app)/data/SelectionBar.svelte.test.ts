@@ -26,16 +26,19 @@ describe('SelectionBar (LIT-26)', () => {
     const onclear = vi.fn();
     render(SelectionBar, { ...base, onselectall, onclear });
     expect(document.querySelector('[role="status"]')?.textContent?.trim()).toBe('2 selected');
-    expect(buttons()).toEqual(['Select all 10 matching', 'Clear selection']);
-    document.querySelectorAll('button')[0].click();
-    document.querySelectorAll('button')[1].click();
+    expect(buttons()).toContain('Select all 10 matching');
+    expect(buttons()).toContain('Clear selection');
+    const byText = (t: string) =>
+      [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === t);
+    byText('Select all 10 matching')?.click();
+    byText('Clear selection')?.click();
     expect(onselectall).toHaveBeenCalledOnce();
     expect(onclear).toHaveBeenCalledOnce();
   });
 
   it('hides select-all once everything matching is selected', () => {
     render(SelectionBar, { ...base, ids: ['a', 'b'], total: 2 });
-    expect(buttons()).toEqual(['Clear selection']);
+    expect(buttons()).not.toContain('Select all 2 matching');
   });
 
   it('shows the cap when the resolved selection was truncated', () => {

@@ -16,6 +16,21 @@ import { listProjectOptions } from '$lib/server/repos/projects';
 import { HANDED_TO_PARAM } from '$lib/records/handOff';
 import { savedFilterQuery } from '$lib/records/savedFilters';
 import { loadReminderStrip } from '$lib/server/reminders';
+import {
+  BULK_MAX,
+  BulkInputError,
+  FIELD_EDIT_MODES,
+  bulkDeactivate,
+  bulkEditField,
+  bulkProject,
+  bulkRestore,
+  duplicateRecords,
+  type BulkResult,
+  type DuplicateResult,
+  type FieldEditInput,
+  type FieldEditMode,
+} from '$lib/server/repos/records.bulk';
+import { layoutSchema } from '$lib/schemas/types';
 import { createSavedFilter } from '$lib/server/repos/savedFilters';
 import { field, readableSavedFilters, savedFilterFailure } from '../filters/savedFilterForm.server';
 import {
@@ -105,8 +120,22 @@ export const load: PageServerLoad = async (event) => {
     savedFilters: saved.map((f) => ({ id: f.id, name: f.name, query: f.query })),
     currentQuery: savedFilterQuery(url.searchParams),
     reminders,
+    bulk: {
+      // Text fields of the one type shown (a mixed list cannot be edited in bulk).
+      fields: bulkFieldsOf(typeRow?.layout),
+      includeDeleted,
+      projects: projectOptions.map((p) => ({ id: p.id, code: p.code })),
+    },
   };
 };
+
+function bulkFieldsOf(raw: unknown): { id: string; label: string }[] {
+  const parsed = layoutSchema.safeParse(raw);
+  if (!parsed.success) return [];
+  return parsed.data.fields
+    .filter((f) => f.kind === 'text' || f.kind === 'markdown')
+    .map((f) => ({ id: f.id, label: f.label }));
+}
 
 export const actions: Actions = {
   /** Save the posted /data query under a name (LIT-21). The page URL stays as it was. */
@@ -128,7 +157,63 @@ export const actions: Actions = {
 
   /** Undo a row's deactivation from the "show deleted" list (same checks). */
   restore: (event) => rowStatusChange(event, 'ACTIVE'),
+
+  /** Bulk actions (LIT-26): each applies per record through the repo and answers `{ ok, failed }`. */
+  bulkField: (event) =>
+    bulk(event, 'field', (form, ids) => {
+      const mode = field(form, 'mode');
+      if (!(FIELD_EDIT_MODES as readonly string[]).includes(mode))
+        throw new BulkInputError('invalidValue');
+      const value = field(form, 'value');
+      const edit: FieldEditInput =
+        mode === 'replace'
+          ? { mode: 'replace', find: field(form, 'find'), value }
+          : { mode: mode as Exclude<FieldEditMode, 'replace'>, value };
+      return bulkEditField(ids, field(form, 'fieldId'), edit);
+    }),
+  bulkProject: (event) =>
+    bulk(event, 'project', (form, ids) => {
+      const action = field(form, 'action');
+      if (action !== 'add' && action !== 'remove') throw new BulkInputError('invalidValue');
+      return bulkProject(ids, field(form, 'projectId'), action);
+    }),
+  bulkDeactivate: (event) => bulk(event, 'deactivate', (_form, ids) => bulkDeactivate(ids)),
+  bulkRestore: (event) => bulk(event, 'restore', (_form, ids) => bulkRestore(ids)),
+  bulkDuplicate: (event) => bulk(event, 'duplicate', (_form, ids) => duplicateRecords(ids)),
 };
+
+type BulkOp = 'field' | 'project' | 'deactivate' | 'restore' | 'duplicate';
+
+async function bulk(
+  event: RequestEvent,
+  op: BulkOp,
+  run: (form: FormData, ids: string[]) => Promise<BulkResult | DuplicateResult>,
+) {
+  requireUser(event);
+  const form = await event.request.formData();
+  let ids: unknown;
+  try {
+    ids = JSON.parse(field(form, 'ids'));
+  } catch {
+    ids = null;
+  }
+  if (!Array.isArray(ids) || ids.length === 0 || !ids.every((i) => typeof i === 'string'))
+    return fail(400, { bulk: { op, error: 'empty' as const } });
+  try {
+    const result = await run(form, (ids as string[]).slice(0, BULK_MAX));
+    return {
+      bulk: {
+        op,
+        ok: result.ok,
+        failed: result.failed,
+        created: 'created' in result ? result.created : [],
+      },
+    };
+  } catch (e) {
+    if (e instanceof BulkInputError) return fail(400, { bulk: { op, error: e.code } });
+    throw e;
+  }
+}
 
 async function rowStatusChange(event: RequestEvent, status: 'ACTIVE' | 'INACTIVE') {
   requireUser(event);
