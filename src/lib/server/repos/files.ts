@@ -19,6 +19,7 @@ import { fileStorage, newStorageKey, storageReference } from '$lib/files/storage
 import { storageKeyFromReferences } from '$lib/files/storage/keys';
 import { THUMB_MIME, makeThumbnail } from '$lib/files/thumbnail.server';
 import { deleteBlobs } from './fileBlobs';
+import { MAX_ZIP_BYTES, MAX_ZIP_FILES } from '$lib/files/zip';
 import {
   createRecord,
   deactivateRecord,
@@ -356,9 +357,8 @@ export async function listProjectFiles(
   ];
 }
 
-/** Most files and bytes one zip download may hold (LIT-32; documented in the README). */
-export const MAX_ZIP_FILES = 200;
-export const MAX_ZIP_BYTES = 500 * 1024 * 1024;
+/** Most files and bytes one zip download may hold (LIT-32; defined with the zip helpers). */
+export { MAX_ZIP_BYTES, MAX_ZIP_FILES };
 
 export class ZipTooLargeError extends Error {
   constructor(readonly reason: 'files' | 'bytes') {

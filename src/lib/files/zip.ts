@@ -1,3 +1,8 @@
+/** Most files and bytes one zip download may hold (LIT-32; documented in the README). Shared by
+ *  the server's selection check and the Files tab, which shows the cap. */
+export const MAX_ZIP_FILES = 200;
+export const MAX_ZIP_BYTES = 500 * 1024 * 1024;
+
 /**
  * Entry names for a zip of files (LIT-32): each name as stored (already sanitised on upload),
  * made unique case-insensitively by numbering repeats before the extension ("a.pdf",

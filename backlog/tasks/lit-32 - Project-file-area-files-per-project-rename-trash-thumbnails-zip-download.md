@@ -1,7 +1,7 @@
 ---
 id: LIT-32
 title: 'Project file area: files per project, rename, trash, thumbnails, zip download'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
 labels:
@@ -33,10 +33,18 @@ Not ticketed, needs an owner decision: itcrm `faili/xml/sorter.php` (inbox scan 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Project page Files tab: grid and list views of all attachments of the project's records plus project-level files, with record and type shown for each file and a link to the record
-- [ ] #2 Upload to the project (multi-file), rename, move to trash and restore from trash (soft delete) and purge, each requiring the right level on the project/record (RLS)
-- [ ] #3 Thumbnails for images; bulk select and download as a zip (streamed, size-capped)
-- [ ] #4 Visibility follows records: a file whose record the viewer cannot read is not listed
-- [ ] #5 History shows file add/rename/trash for project-level files
-- [ ] #6 Server tests under runAs, e2e for upload, rename, trash/restore, zip
+- [x] #1 Project page Files tab: grid and list views of all attachments of the project's records plus project-level files, with record and type shown for each file and a link to the record
+- [x] #2 Upload to the project (multi-file), rename, move to trash and restore from trash (soft delete) and purge, each requiring the right level on the project/record (RLS)
+- [x] #3 Thumbnails for images; bulk select and download as a zip (streamed, size-capped)
+- [x] #4 Visibility follows records: a file whose record the viewer cannot read is not listed
+- [x] #5 History shows file add/rename/trash for project-level files
+- [x] #6 Server tests under runAs, e2e for upload, rename, trash/restore, zip
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Files tab on the project page (`?tab=files` opens it): list and grid views, project files plus read-only attachments of readable records (record link and type shown), multi-file upload, rename, trash/restore, purge with an in-page confirm, thumbnails, select and zip download. Deviations: no in-page rename/trash for attachments (they are managed on their record); zip cap 200 files / 500 MB (client check, server 413); controls shown for active projects, the server decides and refusals show in the page. Project file history rows (`lit_project_file`) are modelled in scripts/rls-oracle.ts.
+
+Verified: svelte-check 0/0, eslint clean, unit 528, client 203 (ProjectFiles 9), server 559, e2e/project-files.e2e.ts passes, rls-oracle (generated data) 0 mismatches.
+<!-- SECTION:NOTES:END -->

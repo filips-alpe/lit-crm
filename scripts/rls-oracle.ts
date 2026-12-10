@@ -1365,7 +1365,7 @@ const AMOUNT_COLS = new Set(['sum', 'hours', 'total']);
 const LINK_COLS = ['projectId', 'recordId'];
 type HEntry = {
   group: number; // one SQL statement: the rows it caused may be written in any order
-  table: 'lit_record' | 'lit_project_record' | 'lit_record_file';
+  table: 'lit_record' | 'lit_project_record' | 'lit_record_file' | 'lit_project_file';
   entity: string;
   action: 'INSERT' | 'UPDATE' | 'DELETE' | 'REDACT';
   data: Rec;
@@ -1550,6 +1550,30 @@ async function historyWorkload(
       hiddenAtWrite: S.rows.get(parent)!.hidden as boolean,
     });
   };
+  // LIT-32: a project file (a file-type record with no parent) writes a lit_project_file row
+  // keyed by each project it is linked to; the add is written when the link is inserted
+  const isProjectFile = (row: Rec) => row.typeId === FILE_TYPE && row.recordId === null;
+  const logProjectFile = (
+    g: number,
+    row: Rec,
+    action: 'INSERT' | 'UPDATE' | 'DELETE',
+    changed: string[] | null,
+    uid: string,
+    pids: string[],
+  ) => {
+    for (const pid of pids)
+      S.log.push({
+        group: g,
+        table: 'lit_project_file',
+        entity: pid,
+        action,
+        data: { fileId: row.id, name: row.title, status: row.status, hidden: row.hidden },
+        changed,
+        actor: uid,
+      });
+  };
+  const linkedProjects = (rid: string) =>
+    [...S.links].filter((x) => x.split('|')[1] === rid).map((x) => x.split('|')[0]);
   const upd = async (uid: string, rid: string, set: Rec) => {
     const g = ++S.group;
     const keys = Object.keys(set);
@@ -1576,6 +1600,8 @@ async function historyWorkload(
     // LIT-31: a rename or a status change of an attachment also shows in its parent's history
     const fch = ch.filter((k) => k === 'title' || k === 'status').map((k) => fileCol(k));
     if (fileParent(row) && fch.length) logFile(g, row, 'UPDATE', fch.sort(), uid);
+    if (isProjectFile(row) && fch.length)
+      logProjectFile(g, row, 'UPDATE', fch.sort(), uid, linkedProjects(rid));
     return true;
   };
   const linkAdd = async (uid: string, rid: string, pid: string) => {
@@ -1590,6 +1616,8 @@ async function historyWorkload(
     if (!res.ok || res.rows !== 1) return refuse();
     S.applied++;
     S.links.add(`${pid}|${rid}`);
+    if (isProjectFile(S.rows.get(rid)!))
+      logProjectFile(g, S.rows.get(rid)!, 'INSERT', null, uid, [pid]);
     S.log.push({
       group: g,
       table: 'lit_project_record',
@@ -1677,6 +1705,8 @@ async function historyWorkload(
     const row = S.rows.get(rid)!;
     for (const [fid, frow] of [...S.rows])
       if (fid !== rid && frow.typeId === FILE_TYPE && frow.recordId === rid) purge(fid, uid, g);
+    // the project file rows are written before the record row goes, its links still there
+    if (isProjectFile(row)) logProjectFile(g, row, 'DELETE', null, uid, linkedProjects(rid).sort());
     for (const k of [...S.links].filter((x) => x.split('|')[1] === rid).sort()) {
       S.links.delete(k);
       S.log.push({
@@ -2063,6 +2093,17 @@ async function ownerDeleteLinkOnly(
     if (res.ok && res.rows === 1) {
       S.applied++;
       S.links.add(`${pid}|${rid}`);
+      const frow = S.rows.get(rid)!;
+      if (frow.typeId === FILE_TYPE && frow.recordId === null)
+        S.log.push({
+          group: g,
+          table: 'lit_project_file',
+          entity: pid,
+          action: 'INSERT',
+          data: { fileId: rid, name: frow.title, status: frow.status, hidden: frow.hidden },
+          changed: null,
+          actor: admins[0],
+        });
       S.log.push({
         group: g,
         table: 'lit_project_record',
@@ -2121,7 +2162,7 @@ function expectedHistory(S: HState, e: Expected, rid: string): string[][] {
     if (!e.projVisible.has(en.data.projectId as string) || en.hiddenAtWrite) return null;
     return canonRow(en.table, en.action, en.data, en.changed, en.actor, linkKeep);
   };
-  const mine = S.log.filter((x) => x.entity === rid);
+  const mine = S.log.filter((x) => x.entity === rid && x.table !== 'lit_project_file');
   let cur: string[] = [];
   let curGroup = -1;
   for (let i = mine.length - 1; i >= 0; i--) {
@@ -2193,7 +2234,9 @@ async function checkHistory(
   // point) always, then HISTORY_RECORDS others of what was written (never fewer, whatever the
   // number of special ones), an untouched one (the loaded data made no history) and an
   // unknown id.
-  const written = [...new Set(S.log.map((x) => x.entity))];
+  const written = [
+    ...new Set(S.log.filter((x) => x.table !== 'lit_project_file').map((x) => x.entity)),
+  ];
   // the forced scenarios already hold a deleted, a redacted, a hidden and a hidden-at-write
   // record; the random ones stand in only when a seed made no forced scenario
   const fallback = S.forced.size
