@@ -4,7 +4,7 @@ title: 'Owner and footNote record columns, required project'
 status: Done
 assignee: []
 created_date: '2026-11-20 15:52'
-updated_date: '2026-12-09 16:38'
+updated_date: '2026-12-10 18:20'
 labels:
   - itcrm
   - types
@@ -59,4 +59,6 @@ Every schema change respects the README rules: `GRANT SELECT (col) ON lit_record
 Step 9 (2026-12-09): e2e/record-owner.e2e.ts (admin hands a new record to bob: notice, admin creator gets 404 and no list row, bob opens, history names Bob, bob edits footNote; a bob-owned record hidden from admin/creator/assignee with project counts 0 vs 1; required project refused with a field error then saved). README 'How it works' covers owner visibility and the required-project rule; LIT-35 notes the IDPerson -> ownerId risk. Franklin/Jefferson seeds load on a fresh migrated DB (17 users, 26457 records). AC #8 left open: the seeds extension is not installed in this checkout, so its renderers were not exercised (oracle owner step passed in step 6).
 
 Step 10 review (2026-12-09): AC #8 extension renderers checked: lit-crm-seeds (at SEEDS_REF 85d7a5b) installed with `bun run ext install ... --path extension` in a scratch detached worktree: `bun run check` 0 errors, its 44 test files / 270 tests pass (SEEDS_DIR set); seeds load (step 9) and the rls-oracle passes (step 6, rerun in step 10). Review fix: `lit_history_redact` (admin only, no app route) ignored the owner rule; migration 20261209140000_redact_owned_record makes a record owned by someone else (or its last known owner after purge) answer like an id without history; DB test and an oracle probe added. Recorded, not changed: `lit_record_owned_by_others()` is executable by lit_app (the restrictive link/mention policies need it), so raw SQL as lit_app could list ids of records owned by others; no app path exposes it.
+
+2026-12-10 owner decision: the LIT-25 owner rule is REVERTED. lit_record.ownerId is a plain data field with no access meaning (no owner-only visibility, no hand-off, no owner-gated redact). Queued as BATON.md Order steps 1-10; decision-1 will be superseded by decision-2 (step 9).
 <!-- SECTION:NOTES:END -->

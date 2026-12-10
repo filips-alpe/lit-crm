@@ -4,6 +4,7 @@ title: 'Project file area: files per project, rename, trash, thumbnails, zip dow
 status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
+updated_date: '2026-12-10 18:20'
 labels:
   - itcrm
   - files
@@ -47,4 +48,6 @@ Not ticketed, needs an owner decision: itcrm `faili/xml/sorter.php` (inbox scan 
 Files tab on the project page (`?tab=files` opens it): list and grid views, project files plus read-only attachments of readable records (record link and type shown), multi-file upload, rename, trash/restore, purge with an in-page confirm, thumbnails, select and zip download. Deviations: no in-page rename/trash for attachments (they are managed on their record); zip cap 200 files / 500 MB (client check, server 413); controls shown for active projects, the server decides and refusals show in the page. Project file history rows (`lit_project_file`) are modelled in scripts/rls-oracle.ts.
 
 Verified: svelte-check 0/0, eslint clean, unit 528, client 203 (ProjectFiles 9), server 559, e2e/project-files.e2e.ts passes, rls-oracle (generated data) 0 mismatches.
+
+2026-12-10 owner decision: the LIT-25 owner rule is REVERTED. lit_record.ownerId is a plain data field with no access meaning (no owner-only visibility, no hand-off, no owner-gated redact). Queued as BATON.md Order steps 1-10; decision-1 will be superseded by decision-2 (step 9).
 <!-- SECTION:NOTES:END -->

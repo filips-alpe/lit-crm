@@ -4,7 +4,7 @@ title: 'Attachments: a file field kind with storage backend, upload, download an
 status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
-updated_date: '2026-12-10 14:30'
+updated_date: '2026-12-10 18:20'
 labels:
   - itcrm
   - files
@@ -53,4 +53,6 @@ Depends on LIT-25: file references live in the record's custom-field storage.
 Deviation (BATON owner decisions 2026-12-10, supersedes "custom-field storage" in the description and AC #2): files are records of a built-in system `file` type (`lit-type-file`), not field values. Migration `20261210090000_file_type_rls`: a file with a parent (`recordId`) is readable/writable/amount-readable exactly when the parent is (owner rule and grants included; the file's own creator, assignee, grants and links give nothing; a hidden file is admin-only); a project file (no parent) follows its linked projects (read: project readable; write: project linkable), and before its first link it is its creator's (and an admin's); the gateway never sees a file. A file has no owner (check), is never attached to a file and a record never changes into/out of the file type (trigger); deleting a record deletes its files first (trigger; blob cleanup is the repo's job). The amounts view and mention/link policies were tightened so the admin shortcut cannot reach a file of someone else's owned record. `scripts/rls-oracle.ts` plants parented and project files per seed and checks them.
 
 UI (BATON step 14): the attachments panel `RecordFiles.svelte` renders in place of a `file` field (`FileInput`) on the record page and modal: list with thumbnails and download links, multi-file upload (limits pre-checked in the page, refusals shown in the page), trash/restore with the version guard, trashed files under a Trash disclosure; read-only viewers get links only; a new record asks to be saved first. Deviation on AC #6: the parent history entry comes from a dedicated trigger and the `lit_record_history` door (files are records, not a field value), not from a field-value change. Verified: component tests (7), `e2e/attachments.e2e.ts` (upload two, download, thumbnail, nosniff/attachment headers, bob gets 404 on file, thumb, list and delete).
+
+2026-12-10 owner decision: the LIT-25 owner rule is REVERTED. lit_record.ownerId is a plain data field with no access meaning (no owner-only visibility, no hand-off, no owner-gated redact). Queued as BATON.md Order steps 1-10; decision-1 will be superseded by decision-2 (step 9).
 <!-- SECTION:NOTES:END -->
