@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prismaOwner } from '$lib/prisma';
+import { prisma, prismaOwner } from '$lib/prisma';
 import { runAs } from '$lib/server/db/context';
 import { makeWorld, type World } from '$lib/server/db/rls.testutil';
 import { MAX_FILE_BYTES, MAX_FILES_PER_UPLOAD } from '$lib/files/limits';
@@ -278,18 +278,33 @@ describe('trash and restore', () => {
 });
 
 describe('the parent history', () => {
-  it('shows file entries to a reader of the parent and not to a non-reader', async () => {
+  const fileEntries = async (uid: string, parentId: string) =>
+    (await runAs(uid, () => listRecordHistory(parentId))).entries.filter((e) => e.kind === 'file');
+
+  it('shows file entries to a reader of the file, not to a reader of the parent alone', async () => {
     const [f] = await attach(w.bob.id, w.r2.id, [pdf('contract.pdf')]);
     await trash(w.bob.id, f.id);
 
-    const seen = await runAs(w.dora.id, () => listRecordHistory(w.r2.id));
-    const fileEntries = seen.entries.filter((e) => e.kind === 'file');
-    expect(fileEntries.length).toBeGreaterThanOrEqual(2);
-    expect(fileEntries.map((e) => e.fileName)).toContain('contract.pdf');
-    expect(fileEntries.some((e) => e.action === 'INSERT')).toBe(true);
-    expect(JSON.stringify(fileEntries)).toContain('INACTIVE');
+    const seen = await fileEntries(w.bob.id, w.r2.id);
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.map((e) => e.fileName)).toContain('contract.pdf');
+    expect(seen.some((e) => e.action === 'INSERT')).toBe(true);
+    expect(JSON.stringify(seen)).toContain('INACTIVE');
+    expect((await fileEntries(w.admin.id, w.r2.id)).length).toBe(seen.length);
 
-    const unseen = await runAs(w.alice.id, () => listRecordHistory(w.r2.id));
-    expect(unseen.entries.filter((e) => e.kind === 'file')).toEqual([]);
+    // dora reads R2 but not the file
+    expect(await fileEntries(w.dora.id, w.r2.id)).toEqual([]);
+    await prismaOwner.grant.create({ data: { userId: w.dora.id, recordId: f.id, level: 'READ' } });
+    expect((await fileEntries(w.dora.id, w.r2.id)).length).toBe(seen.length);
+
+    // alice reads neither
+    expect(await fileEntries(w.alice.id, w.r2.id)).toEqual([]);
+  });
+
+  it('shows the entries of a purged file to the admin alone', async () => {
+    const [f] = await attach(w.bob.id, w.r2.id, [pdf('gone.pdf')]);
+    await runAs(w.bob.id, () => prisma.record.delete({ where: { id: f.id } }));
+    expect(await fileEntries(w.bob.id, w.r2.id)).toEqual([]);
+    expect((await fileEntries(w.admin.id, w.r2.id)).map((e) => e.fileName)).toContain('gone.pdf');
   });
 });

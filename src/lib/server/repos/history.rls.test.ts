@@ -708,3 +708,39 @@ describe('redact', () => {
     expect(f).toEqual({ app: true, gw: false, pub: false });
   });
 });
+
+describe('ownerId is a plain field in history', () => {
+  const redact = (userId: string, recordId: string, fields: string[]) =>
+    runAs(
+      userId,
+      () => prisma.$executeRaw`SELECT lit_history_redact(${recordId}, ${fields}::text[])`,
+    );
+
+  it('shows a reader every period, whoever the ownerId named', async () => {
+    await edit(w.alice.id, w.r1.id, { title: 'before', ownerId: w.bob.id });
+    await edit(w.alice.id, w.r1.id, { title: 'while bob' });
+    await edit(w.alice.id, w.r1.id, { ownerId: null, title: 'after' });
+    for (const uid of [w.alice.id, w.admin.id]) {
+      const rows = await door(uid, w.r1.id);
+      expect(rows.map((r) => r.data?.title)).toEqual(['after', 'while bob', 'before']);
+      expect(rows[1].data).toMatchObject({ ownerId: w.bob.id });
+    }
+  });
+
+  it('lets an admin redact a record whose ownerId is someone else, live and after a purge', async () => {
+    await edit(w.alice.id, w.r1.id, { title: 'secret', ownerId: w.bob.id });
+    await redact(w.admin.id, w.r1.id, ['title']);
+    expect((await captured(w.r1.id)).at(-1)?.action).toBe('REDACT');
+
+    await runAs(w.alice.id, () => prisma.record.delete({ where: { id: w.r1.id } }));
+    await redact(w.admin.id, w.r1.id, ['note']);
+    expect((await captured(w.r1.id)).at(-1)?.data).toEqual({ fields: ['note'] });
+  });
+
+  it('has no hand-off or owner-period function left', async () => {
+    const [f] = await prismaOwner.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM pg_proc
+      WHERE proname IN ('lit_record_hand_off', 'lit_history_owner_at')`;
+    expect(Number(f.n)).toBe(0);
+  });
+});
