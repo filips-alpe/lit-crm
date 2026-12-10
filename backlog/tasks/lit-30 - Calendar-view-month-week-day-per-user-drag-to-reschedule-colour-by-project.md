@@ -31,10 +31,10 @@ Add a calendar route over schedulable records (LIT-28). Use a maintained calenda
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A /calendar route (nav item) with month, week and day views, Monday week start, en and lv labels, today/prev/next, and the last view and date remembered per user
-- [ ] #2 A user switcher listing assignees with scheduled records; defaults to the signed-in user; events come from /calendar/events?start&end for that assignee and are limited to records the viewer may read
-- [ ] #3 Event colour comes from the project colour (LIT-20), else the type colour; all-day events render in the all-day band; event title comes from the type's designated title field
+- [x] #1 A /calendar route (nav item) with month, week and day views, Monday week start, en and lv labels, today/prev/next, and the last view and date remembered per user
+- [x] #2 A user switcher listing assignees with scheduled records; defaults to the signed-in user; events come from /calendar/events?start&end for that assignee and are limited to records the viewer may read
+- [x] #3 Event colour comes from the project colour (LIT-20), else the type colour; all-day events render in the all-day band; event title comes from the type's designated title field
 - [ ] #4 Clicking an event opens the record in the existing modal; the empty-slot click offers a new record of a schedulable type with `start` pre-filled
-- [ ] #5 Dragging or resizing an event updates `start`/`end`/`allDay` through the normal repo save (validation and history apply); records the viewer cannot write are not draggable; a refused write rolls the event back with a message
-- [ ] #6 Component and server tests, e2e (itcrm task-day-view / task-week-view parity): open day and week view, drag an event, forbidden record is not draggable
+- [x] #5 Dragging or resizing an event updates `start`/`end`/`allDay` through the normal repo save (validation and history apply); records the viewer cannot write are not draggable; a refused write rolls the event back with a message
+- [x] #6 Component and server tests, e2e (itcrm task-day-view / task-week-view parity): open day and week view, drag an event, forbidden record is not draggable
 <!-- AC:END -->
