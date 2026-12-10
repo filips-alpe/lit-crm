@@ -11,7 +11,7 @@ export type LayoutField = Layout['fields'][number];
 export function defaultsFromLayout(layout: FormLayout): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of layout.fields) {
-    if (out[f.writeTo] !== undefined) continue;
+    if (f.kind === 'file' || out[f.writeTo] !== undefined) continue;
     if (f.kind === 'list') {
       out[f.writeTo] = f.defaultValue ?? [];
     } else if (f.defaultValue !== undefined) {
@@ -24,7 +24,8 @@ export function defaultsFromLayout(layout: FormLayout): Record<string, unknown> 
 export function buildLayoutSchema(layout: FormLayout) {
   const shape: Record<string, ZodTypeAny> = {};
   for (const f of layout.fields) {
-    if (shape[f.writeTo]) continue;
+    // A file field stores nothing on the record: its files are child records (LIT-31).
+    if (f.kind === 'file' || shape[f.writeTo]) continue;
     let s = getFieldType(f.kind).schema();
     if (f.required) {
       // A required field must actually hold something: '' and [] are empty.

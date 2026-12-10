@@ -18,6 +18,7 @@ const META: Record<FieldKind, () => KindMeta> = {
   location: () => ({ label: m.gross_big_jellyfish_conquer(), hint: m.spare_curly_pig_scold() }),
   user: () => ({ label: m.neat_sleek_gazelle_kiss(), hint: m.aloof_house_poodle_chop() }),
   record: () => ({ label: m.due_frail_iguana_hike(), hint: m.direct_super_mole_fulfill() }),
+  file: () => ({ label: m.grand_maroon_jellyfish_cry(), hint: m.aware_every_yak_flip() }),
 };
 
 export function kindMeta(kind: FieldKind): KindMeta {

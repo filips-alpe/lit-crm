@@ -85,7 +85,12 @@ async function shapePage(fetched: DoorRow[], limit: number): Promise<HistoryPage
         .filter((x): x is string => typeof x === 'string'),
     ),
   ];
-  const updated = rows.filter((r) => r.action === 'UPDATE' && r.tableName !== 'lit_project_record');
+  const updated = rows.filter(
+    (r) =>
+      r.action === 'UPDATE' &&
+      r.tableName !== 'lit_project_record' &&
+      r.tableName !== 'lit_record_file',
+  );
   const refIds = (kind: 'user' | 'record') => [
     ...new Set(
       updated.flatMap((r) =>
@@ -133,13 +138,15 @@ async function shapePage(fetched: DoorRow[], limit: number): Promise<HistoryPage
 
   const entries = rows.map((r): HistoryEntry => {
     const link = r.tableName === 'lit_project_record';
+    // LIT-31: an attachment added, renamed, trashed, restored or removed (keyed by the parent).
+    const file = r.tableName === 'lit_record_file';
     const changed = r.changed ?? [];
     const values =
       r.action === 'UPDATE' && r.data
         ? Object.fromEntries(changed.filter((c) => c in r.data!).map((c) => [c, r.data![c]]))
         : {};
     const refs: HistoryEntry['refs'] = {};
-    if (!link)
+    if (!link && !file)
       for (const [col, kind] of Object.entries(RELATION_COLUMNS)) {
         const v = values[col];
         if (typeof v !== 'string') continue;
@@ -153,13 +160,14 @@ async function shapePage(fetched: DoorRow[], limit: number): Promise<HistoryPage
     return {
       id: String(r.id),
       at: r.createdAt.toISOString(),
-      kind: link ? 'link' : 'record',
+      kind: link ? 'link' : file ? 'file' : 'record',
       action: r.action,
       actorName: r.actorId ? (actorName.get(r.actorId) ?? null) : null,
       changed,
       values,
       refs,
       projectCode: projectId ? (projectCode.get(projectId) ?? projectId) : null,
+      ...(file ? { fileName: typeof r.data?.name === 'string' ? r.data.name : null } : {}),
     };
   });
   return {

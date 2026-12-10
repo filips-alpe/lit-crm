@@ -5,6 +5,7 @@ import MarkdownInput from './inputs/MarkdownInput.svelte';
 import ListInput from './inputs/ListInput.svelte';
 import LocationInput from './inputs/LocationInput.svelte';
 import RelationInput from './inputs/RelationInput.svelte';
+import FileInput from './inputs/FileInput.svelte';
 
 /** Props every field input component receives from the record-entry form. */
 export interface FieldInputProps {
@@ -28,6 +29,7 @@ const FIELD_INPUTS: Record<FieldKind, Component<FieldInputProps>> = {
   location: LocationInput,
   user: RelationInput,
   record: RelationInput,
+  file: FileInput,
 };
 
 export function getFieldInput(kind: FieldKind): Component<FieldInputProps> {

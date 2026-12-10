@@ -6,6 +6,7 @@ describe('field-type registry', () => {
     expect(Object.keys(FIELD_TYPES).sort()).toEqual([
       'date',
       'datetime',
+      'file',
       'list',
       'location',
       'markdown',
@@ -46,6 +47,9 @@ describe('field-type registry', () => {
     expect(getFieldType('date').columns).toEqual(['date', 'start', 'end']);
     expect(getFieldType('user').columns).toEqual(['creatorId', 'assigneeId', 'ownerId']);
     expect(getFieldType('record').columns).toEqual(['recordId']);
+    // A file field stores nothing: a virtual column, no display value (LIT-31).
+    expect(getFieldType('file').columns).toEqual(['files']);
+    expect(getFieldType('file').format('files', 'x')).toBeNull();
   });
 
   it('validates with the kind schema', () => {

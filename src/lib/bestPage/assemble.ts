@@ -162,6 +162,8 @@ function factFor(field: LayoutField, input: BestPageInput): FactValue | null {
     }
     case 'record':
       return r.record ? { kind: 'record', value: r.record } : null;
+    case 'file':
+      return null; // files are child records, not a value on this one
   }
 }
 

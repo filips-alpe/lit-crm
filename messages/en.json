@@ -499,5 +499,12 @@
   "same_dirty_gopher_play": "Could not reschedule this event.",
   "happy_mellow_swallow_gleam": "Could not load events.",
   "extra_jumpy_puma_feast": "New record on {date}",
-  "slimy_main_poodle_jolt": "Choose a type for the new record"
+  "slimy_main_poodle_jolt": "Choose a type for the new record",
+  "giant_sharp_flea_fond": "{actor} attached the file {name}",
+  "flat_each_hyena_feel": "{actor} moved the file {name} to the trash",
+  "extra_cozy_gecko_mix": "{actor} restored the file {name}",
+  "trick_legal_jaguar_scold": "{actor} deleted the file {name} permanently",
+  "sunny_good_marlin_hack": "{actor} renamed a file to {name}",
+  "grand_maroon_jellyfish_cry": "Files",
+  "aware_every_yak_flip": "Attachments stored as file records under this record"
 }

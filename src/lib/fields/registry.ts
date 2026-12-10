@@ -192,6 +192,14 @@ export const FIELD_TYPES: Record<FieldKind, FieldType> = {
     format: formatRelation,
     schema: () => z.string().max(FIELD_LIMITS.id),
   },
+  file: {
+    kind: 'file',
+    // Stores nothing: a file is a child record of the `file` type (LIT-31). The virtual
+    // `files` column only names the field; the attachments UI lists the child records.
+    columns: ['files'],
+    format: () => null,
+    schema: () => z.unknown().optional(),
+  },
 };
 
 export function getFieldType(kind: FieldKind): FieldType {

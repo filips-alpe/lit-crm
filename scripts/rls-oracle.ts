@@ -169,6 +169,8 @@ async function loadWorld(c: pg.Client): Promise<World> {
 // ---------- the oracle ----------
 // LIT-31: files are records of this built-in type; see buildOracle for their rule
 const FILE_TYPE = 'lit-type-file';
+// the columns of a file row a non-admin reads in a record's history
+const FILE_KEEP = new Set(['fileId', 'name', 'status']);
 type Scope = { type: Set<string>; person: Set<string>; record: Set<string>; project: Set<string> };
 type Expected = {
   userId: string;
@@ -947,7 +949,8 @@ async function softDeleteStep(
       expect(L('restore lands for the writer'), on);
       expect(
         L('restored record back on the gateway'),
-        (await sees('lit_gateway', observer, rid)) === eo.recVisible.has(rid),
+        (await sees('lit_gateway', observer, rid)) ===
+          (eo.recVisible.has(rid) && w.records.find((r) => r.id === rid)?.typeId !== FILE_TYPE),
       );
     });
     await c.query('reset role');
@@ -1362,13 +1365,13 @@ const AMOUNT_COLS = new Set(['sum', 'hours', 'total']);
 const LINK_COLS = ['projectId', 'recordId'];
 type HEntry = {
   group: number; // one SQL statement: the rows it caused may be written in any order
-  table: 'lit_record' | 'lit_project_record';
+  table: 'lit_record' | 'lit_project_record' | 'lit_record_file';
   entity: string;
   action: 'INSERT' | 'UPDATE' | 'DELETE' | 'REDACT';
   data: Rec;
   changed: string[] | null;
   actor: string;
-  hiddenAtWrite?: boolean; // links: was the record hidden when the link was written
+  hiddenAtWrite?: boolean; // links and file rows: was the (parent) record hidden when written
   stamp?: Stamp; // lit_record rows: where data.updatedAt came from
 };
 // Timestamps are canonical in the model, but a redaction matches values exactly. All of a
@@ -1522,6 +1525,31 @@ async function historyWorkload(
     }
     return d;
   };
+  // LIT-31: an attachment (a file-type record with a parent) writes a lit_record_file row keyed
+  // by its parent: file id, name, status and hidden, and the changed name / status
+  const fileCol = (k: string) => (k === 'title' ? 'name' : k);
+  const fileParent = (row: Rec) =>
+    row.typeId === FILE_TYPE && row.recordId !== null ? (row.recordId as string) : undefined;
+  const logFile = (
+    g: number,
+    row: Rec,
+    action: 'INSERT' | 'UPDATE' | 'DELETE',
+    changed: string[] | null,
+    uid: string,
+  ) => {
+    const parent = fileParent(row)!;
+    S.touched.add(parent);
+    S.log.push({
+      group: g,
+      table: 'lit_record_file',
+      entity: parent,
+      action,
+      data: { fileId: row.id, name: row.title, status: row.status, hidden: row.hidden },
+      changed,
+      actor: uid,
+      hiddenAtWrite: S.rows.get(parent)!.hidden as boolean,
+    });
+  };
   const upd = async (uid: string, rid: string, set: Rec) => {
     const g = ++S.group;
     const keys = Object.keys(set);
@@ -1545,6 +1573,9 @@ async function historyWorkload(
         changed: ch.sort(),
         actor: uid,
       });
+    // LIT-31: a rename or a status change of an attachment also shows in its parent's history
+    const fch = ch.filter((k) => k === 'title' || k === 'status').map((k) => fileCol(k));
+    if (fileParent(row) && fch.length) logFile(g, row, 'UPDATE', fch.sort(), uid);
     return true;
   };
   const linkAdd = async (uid: string, rid: string, pid: string) => {
@@ -1639,14 +1670,13 @@ async function historyWorkload(
     });
     return true;
   };
-  const delRec = async (uid: string, rid: string) => {
-    const g = ++S.group;
-    const res = await attempt(c, uid, `delete from lit_record where id = $1`, [rid]);
-    S.touched.add(rid);
-    if (!res.ok || res.rows !== 1) return refuse();
-    S.applied++;
+  // What deleting one record takes with it, in the order the database does it: the attachments
+  // of the record are purged first (each with its own cascade), then its links, the records
+  // pointing at it lose the pointer, and the file row of its own parent is written.
+  const purge = (rid: string, uid: string, g: number) => {
     const row = S.rows.get(rid)!;
-    // the cascade: its links are deleted, the records pointing at it lose the pointer
+    for (const [fid, frow] of [...S.rows])
+      if (fid !== rid && frow.typeId === FILE_TYPE && frow.recordId === rid) purge(fid, uid, g);
     for (const k of [...S.links].filter((x) => x.split('|')[1] === rid).sort()) {
       S.links.delete(k);
       S.log.push({
@@ -1675,6 +1705,7 @@ async function historyWorkload(
           actor: uid,
         });
       }
+    if (fileParent(row)) logFile(g, row, 'DELETE', null, uid);
     S.log.push({
       group: g,
       table: 'lit_record',
@@ -1687,6 +1718,14 @@ async function historyWorkload(
     });
     S.rows.delete(rid);
     S.deleted.add(rid);
+  };
+  const delRec = async (uid: string, rid: string) => {
+    const g = ++S.group;
+    const res = await attempt(c, uid, `delete from lit_record where id = $1`, [rid]);
+    S.touched.add(rid);
+    if (!res.ok || res.rows !== 1) return refuse();
+    S.applied++;
+    purge(rid, uid, g);
     return true;
   };
   const hasRecordRows = (rid: string) =>
@@ -1940,6 +1979,59 @@ async function historyWorkload(
     await ownerHide(rf, false);
     must('hide again (f)', await upd(a, rf, { hidden: true }));
   }
+
+  // (g) attachments (LIT-31): renames and status changes of a file with a parent show in the
+  // parent's history; a file or parent hidden at the time makes the row an admin's alone.
+  // (h) a record deleted together with its attachments (hidden ones included).
+  const withFiles = (anyHidden: boolean) => {
+    const files = [...S.rows.values()].filter(
+      (f) => f.typeId === FILE_TYPE && f.recordId !== null && (anyHidden || f.hidden === false),
+    );
+    const cands = [...new Set(files.map((f) => f.recordId as string))]
+      .filter((id) => {
+        const r = S.rows.get(id);
+        return (
+          r && r.typeId !== FILE_TYPE && r.hidden === false && !S.touched.has(id) && !used.has(id)
+        );
+      })
+      .filter((id) =>
+        files.filter((f) => f.recordId === id).every((f) => !S.touched.has(f.id as string)),
+      )
+      .sort();
+    if (!cands.length) return undefined;
+    const best = Math.max(...cands.map((id) => readers(id).length));
+    const id = pick(
+      rng,
+      cands.filter((x) => readers(x).length === best),
+    );
+    used.add(id);
+    S.forced.add(id);
+    return id;
+  };
+  const rg = withFiles(false);
+  if (rg) {
+    const a = adm();
+    const f = [...S.rows.values()].find(
+      (x) => x.typeId === FILE_TYPE && x.recordId === rg && x.hidden === false,
+    )!.id as string;
+    const frow = S.rows.get(f)!;
+    must('rename an attachment', await upd(a, f, { title: val() }));
+    must('save an attachment with the same name', await upd(a, f, { title: frow.title }));
+    must('trash an attachment', await upd(a, f, { status: 'INACTIVE' }));
+    must('restore an attachment', await upd(a, f, { status: 'ACTIVE' }));
+    const wu = nonAdmins.find((e) => e.recWritable.has(f))?.userId ?? a;
+    must('rename an attachment as a non-admin', await upd(wu, f, { title: val() }));
+    must('hide an attachment', await upd(a, f, { hidden: true }));
+    must('rename a hidden attachment', await upd(a, f, { title: val(), status: 'INACTIVE' }));
+    must('un-hide an attachment', await upd(a, f, { hidden: false }));
+    must('hide the parent', await upd(a, rg, { hidden: true }));
+    must('rename an attachment of a hidden parent', await upd(a, f, { title: val() }));
+    must('un-hide the parent', await upd(a, rg, { hidden: false }));
+    must('rename an attachment again', await upd(a, f, { title: val() }));
+    must('purge an attachment', await delRec(a, f));
+  }
+  const rh = withFiles(true);
+  if (rh) must('delete a record with attachments', await delRec(adm(), rh));
 }
 
 // The owner deletes a record whose only history is project links (made by an app user): no
@@ -2019,6 +2111,12 @@ function expectedHistory(S: HState, e: Expected, rid: string): string[][] {
       const ch = en.changed ? en.changed.filter((k) => recKeep.has(k)) : null;
       if (en.action === 'UPDATE' && ch!.length === 0) return null;
       return canonRow(en.table, en.action, en.data, ch, en.actor, recKeep);
+    }
+    if (en.table === 'lit_record_file') {
+      // an attachment event: the parent's rules, nothing while the file or its parent was
+      // hidden, and only the file id, name and status
+      if (en.data.hidden === true || en.hiddenAtWrite) return null;
+      return canonRow(en.table, en.action, en.data, en.changed, en.actor, FILE_KEEP);
     }
     if (!e.projVisible.has(en.data.projectId as string) || en.hiddenAtWrite) return null;
     return canonRow(en.table, en.action, en.data, en.changed, en.actor, linkKeep);
@@ -2201,7 +2299,7 @@ async function checkHistoryTable(c: pg.Client, S: HState, seed: number) {
   const rows = (
     await c.query(
       `select "tableName", "entityId", action::text, changed, "actorId", data ->> 'projectId' as pid,
-              case when "tableName" = 'lit_project_record' then lit_history_hidden_at("entityId", id) end as hat
+              case when "tableName" in ('lit_project_record', 'lit_record_file') then lit_history_hidden_at("entityId", id) end as hat
        from lit_history`,
     )
   ).rows;
@@ -2220,7 +2318,7 @@ async function checkHistoryTable(c: pg.Client, S: HState, seed: number) {
         x.changed,
         x.actor,
         link ? x.data.projectId : null,
-        link ? !!x.hiddenAtWrite : null,
+        link || x.table === 'lit_record_file' ? !!x.hiddenAtWrite : null,
       ]);
     })
     .sort();
@@ -2415,6 +2513,27 @@ const MUTATIONS: Record<string, Mutation> = {
   'columns-allow-list': { fn: door, from: `WHERE e.key = ANY(cols.allowed)`, to: 'WHERE true' },
   'can-read': { fn: door, from: `AND (ok.adm OR ok.can_read)`, to: '' },
   'before-id': { fn: door, from: `AND (before_id IS NULL OR h.id < before_id)`, to: '' },
+  // attachment rows of the door and their capture (LIT-31)
+  'file-hidden-self': {
+    fn: door,
+    from: `OR (NOT COALESCE((h.data ->> 'hidden')::boolean, false) AND NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
+    to: `OR (NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
+  },
+  'file-hidden-parent': {
+    fn: door,
+    from: `false) AND NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
+    to: `false)))`,
+  },
+  'file-columns': {
+    fn: door,
+    from: `ARRAY['fileId', 'name', 'status']`,
+    to: `ARRAY['fileId', 'name', 'status', 'hidden']`,
+  },
+  'file-noop-skip': {
+    fn: 'lit_capture_file_history()',
+    from: `IF cardinality(ch) = 0 THEN RETURN NULL; END IF;`,
+    to: '',
+  },
   // the project door (LIT-20)
   'project-can-read': {
     fn: 'lit_project_history(text,bigint,int)',

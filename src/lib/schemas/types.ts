@@ -13,6 +13,7 @@ export const FIELD_KINDS = [
   'location',
   'user',
   'record',
+  'file',
 ] as const;
 
 const layoutFieldSchema = z.object({

@@ -126,11 +126,15 @@ const FIXED_MIXED_COLUMNS = new Set(['creatorId', 'assigneeId']);
 
 /** The columns of an export over `types` (every type the exported records belong to). */
 export function exportColumns(types: ExportType[], headers: MixedHeaders): ExportColumn[] {
-  if (types.length === 1) return (types[0].layout?.fields ?? []).map(layoutColumn);
+  // A file field stores nothing on the record, so it has no cell to export.
+  if (types.length === 1) {
+    return (types[0].layout?.fields ?? []).filter((f) => f.kind !== 'file').map(layoutColumn);
+  }
 
   const layouts = types.map((t) => t.layout?.fields ?? []);
   const common = (layouts[0] ?? []).filter(
     (f) =>
+      f.kind !== 'file' &&
       !FIXED_MIXED_COLUMNS.has(f.writeTo) &&
       layouts.every((fields) => fields.some((g) => g.writeTo === f.writeTo && g.kind === f.kind)),
   );

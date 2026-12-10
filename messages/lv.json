@@ -499,5 +499,12 @@
   "same_dirty_gopher_play": "Neizdevās pārcelt notikumu.",
   "happy_mellow_swallow_gleam": "Neizdevās ielādēt notikumus.",
   "extra_jumpy_puma_feast": "Jauns ieraksts {date}",
-  "slimy_main_poodle_jolt": "Izvēlieties jaunā ieraksta veidu"
+  "slimy_main_poodle_jolt": "Izvēlieties jaunā ieraksta veidu",
+  "giant_sharp_flea_fond": "{actor} pievienoja failu {name}",
+  "flat_each_hyena_feel": "{actor} pārvietoja failu {name} uz miskasti",
+  "extra_cozy_gecko_mix": "{actor} atjaunoja failu {name}",
+  "trick_legal_jaguar_scold": "{actor} neatgriezeniski izdzēsa failu {name}",
+  "sunny_good_marlin_hack": "{actor} pārdēvēja failu par {name}",
+  "grand_maroon_jellyfish_cry": "Faili",
+  "aware_every_yak_flip": "Pielikumi, kas glabāti kā faila ieraksti zem šī ieraksta"
 }

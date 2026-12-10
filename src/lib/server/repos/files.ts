@@ -7,6 +7,7 @@ import { MAX_FILE_BYTES, isAllowedMime, normalizeMime, sanitizeFilename } from '
 import { fileBlobKeys, parseFileMeta, serializeFileMeta, type FileMeta } from '$lib/files/meta';
 import { fileStorage, newStorageKey, storageReference } from '$lib/files/storage/index.server';
 import { storageKeyFromReferences } from '$lib/files/storage/keys';
+import { THUMB_MIME, makeThumbnail } from '$lib/files/thumbnail.server';
 import { deleteBlobs } from './fileBlobs';
 import { createRecord, deactivateRecord, purgeRecord, restoreRecord } from './records';
 
@@ -141,8 +142,9 @@ export interface CreateFileInput {
   /** The mime type as uploaded. */
   type: string;
   body: Uint8Array;
-  /** Extra metadata (dimensions, a thumbnail blob the caller already stored). */
-  meta?: Omit<FileMeta, 'size'>;
+  /** Extra metadata (LIT-33 `primary`, annotations). Size, dimensions and the thumbnail are
+   *  set here: an image gets a thumbnail blob, deleted with the body if the record write fails. */
+  meta?: Omit<FileMeta, 'size' | 'width' | 'height' | 'thumbKey'>;
 }
 
 /**
@@ -161,11 +163,18 @@ export async function createFile(target: FileTarget, input: CreateFileInput): Pr
   await assertTarget(target, typeId);
 
   const key = newStorageKey();
-  const text = serializeFileMeta({ ...input.meta, size });
+  const thumb = await makeThumbnail(input.body, mime);
+  const thumbKey = thumb ? newStorageKey() : undefined;
+  const text = serializeFileMeta({
+    ...input.meta,
+    size,
+    ...(thumb ? { width: thumb.width, height: thumb.height, thumbKey } : {}),
+  });
   const references = [storageReference(key)];
   const storage = fileStorage();
-  await storage.put(key, input.body, mime);
   try {
+    if (thumb && thumbKey) await storage.put(thumbKey, thumb.body, THUMB_MIME);
+    await storage.put(key, input.body, mime);
     const created = await createRecord({
       typeId,
       title: sanitizeFilename(input.name),

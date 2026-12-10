@@ -10,7 +10,7 @@ export interface TableColumn {
 
 /** The part of a type layout the table reads. */
 export interface ColumnLayout {
-  fields: ReadonlyArray<{ writeTo: string; label: string }>;
+  fields: ReadonlyArray<{ writeTo: string; label: string; kind?: string }>;
 }
 
 /** The table's layout columns for the types on screen: the columns every type's layout
@@ -21,7 +21,7 @@ export function tableColumns(layouts: ReadonlyArray<ColumnLayout | null>): Table
   const [first, ...rest] = layouts;
   const columns: TableColumn[] = [];
   for (const field of first?.fields ?? []) {
-    if (columns.some((c) => c.writeTo === field.writeTo)) continue;
+    if (field.kind === 'file' || columns.some((c) => c.writeTo === field.writeTo)) continue;
     if (rest.every((l) => l?.fields.some((f) => f.writeTo === field.writeTo))) {
       columns.push({ writeTo: field.writeTo, label: field.label });
     }

@@ -59,6 +59,16 @@
         ? m.arable_same_penguin_wave({ actor, project })
         : m.novel_many_mole_adapt({ actor, project });
     }
+    if (e.kind === 'file') {
+      const name = e.fileName ?? '';
+      if (e.action === 'INSERT') return m.giant_sharp_flea_fond({ actor, name });
+      if (e.action === 'DELETE') return m.trick_legal_jaguar_scold({ actor, name });
+      if (e.changed.includes('status'))
+        return e.values.status === 'INACTIVE'
+          ? m.flat_each_hyena_feel({ actor, name })
+          : m.extra_cozy_gecko_mix({ actor, name });
+      return m.sunny_good_marlin_hack({ actor, name });
+    }
     switch (e.action) {
       case 'INSERT':
         return m.ago_trite_pelican_pull({ actor });

@@ -9,7 +9,7 @@ import { makeWorld, type World } from '$lib/server/db/rls.testutil';
 import { MAX_FILE_BYTES } from '$lib/files/limits';
 import { LocalFileStorage } from '$lib/files/storage/local.server';
 import { setFileStorageForTests } from '$lib/files/storage/index.server';
-import { newStorageKey } from '$lib/files/storage/keys';
+import sharp from 'sharp';
 import {
   createFile,
   deactivateFile,
@@ -66,6 +66,16 @@ const pdf = (name = 'report.pdf', meta?: CreateFileInput['meta']): CreateFileInp
   type: 'application/pdf',
   body: new TextEncoder().encode('%PDF-1.4 hello'),
   meta,
+});
+/** A real 4x3 PNG, so the upload gets a thumbnail. */
+const png = async (name = 'photo.png'): Promise<CreateFileInput> => ({
+  name,
+  type: 'image/png',
+  body: new Uint8Array(
+    await sharp({ create: { width: 4, height: 3, channels: 3, background: '#c00' } })
+      .png()
+      .toBuffer(),
+  ),
 });
 const attach = (uid: string, parentId: string, input = pdf()) =>
   runAs(uid, () => createFile({ parentId }, input));
@@ -139,17 +149,13 @@ describe('attach to a record', () => {
   });
 
   it('a failed record write deletes the blobs it stored (body and thumbnail)', async () => {
-    const thumbKey = newStorageKey();
-    await store.put(thumbKey, new Uint8Array([1, 2, 3]), 'image/webp');
-    store.putKeys.length = 0;
-    // The parent vanishes between the blob write and the record write.
+    // The parent vanishes between the blob writes and the record write.
     store.onPut = async () => {
-      await prismaOwner.record.delete({ where: { id: w.r1.id } });
+      await prismaOwner.record.deleteMany({ where: { id: w.r1.id } });
     };
-    await expect(attach(w.alice.id, w.r1.id, pdf('a.pdf', { thumbKey }))).rejects.toThrow();
-    expect(store.putKeys).toHaveLength(1);
-    expect(await store.has(store.putKeys[0])).toBe(false);
-    expect(await store.has(thumbKey)).toBe(false);
+    await expect(attach(w.alice.id, w.r1.id, await png('a.png'))).rejects.toThrow();
+    expect(store.putKeys).toHaveLength(2);
+    for (const key of store.putKeys) expect(await store.has(key)).toBe(false);
   });
 });
 
@@ -242,9 +248,9 @@ describe('trash, restore, purge', () => {
   });
 
   it('purging a parent removes its files and their blobs, hidden files and thumbnails included', async () => {
-    const thumbKey = newStorageKey();
-    await store.put(thumbKey, new Uint8Array([1]), 'image/webp');
-    const a = await attach(w.alice.id, w.r1.id, pdf('a.pdf', { thumbKey }));
+    const a = await attach(w.alice.id, w.r1.id, await png('a.png'));
+    const thumbKey = a.meta?.thumbKey;
+    expect(thumbKey).toBeTruthy();
     const b = await attach(w.alice.id, w.r1.id, pdf('b.pdf'));
     await prismaOwner.record.update({ where: { id: b.id }, data: { hidden: true } });
     const other = await attach(w.bob.id, w.r2.id);

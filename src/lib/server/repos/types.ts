@@ -170,7 +170,13 @@ function isNotFound(e: unknown): boolean {
 }
 
 // Record columns a layout field can map to: the union over every kind.
-const LAYOUT_COLUMNS = [...new Set(Object.values(FIELD_TYPES).flatMap((t) => t.columns))];
+const LAYOUT_COLUMNS = [
+  ...new Set(
+    Object.values(FIELD_TYPES)
+      .filter((t) => t.kind !== 'file') // virtual: a file field stores nothing on the record
+      .flatMap((t) => t.columns),
+  ),
+];
 const TEXT_COLUMNS = new Set([
   'note',
   'title',
@@ -204,5 +210,8 @@ export async function countRecordsWithData(typeId: string): Promise<Record<strin
     SELECT ${Prisma.join(selects)} FROM "lit_record" r
     JOIN ${amountRelation()} a ON a."recordId" = r."id"
     WHERE r."typeId" = ${typeId}`;
-  return Object.fromEntries(LAYOUT_COLUMNS.map((col, i) => [col, Number(row[`c${i}`])]));
+  return {
+    ...Object.fromEntries(LAYOUT_COLUMNS.map((col, i) => [col, Number(row[`c${i}`])])),
+    ...Object.fromEntries(FIELD_TYPES.file.columns.map((col) => [col, 0])),
+  };
 }

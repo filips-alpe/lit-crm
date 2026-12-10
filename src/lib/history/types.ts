@@ -5,7 +5,7 @@ export type HistoryEntry = {
   /** ISO timestamp. */
   at: string;
   /** A change to the record (or, in a project's history, the project) itself, or to its link with a project. */
-  kind: 'record' | 'link';
+  kind: 'record' | 'link' | 'file';
   action: 'INSERT' | 'UPDATE' | 'DELETE' | 'REDACT';
   /** Who did it; null when the user is gone or was never recorded. */
   actorName: string | null;
@@ -20,6 +20,8 @@ export type HistoryEntry = {
   refs: Record<string, { kind: 'user' | 'record'; label: string | null }>;
   /** The project of a link row (its code, else its id). */
   projectCode: string | null;
+  /** A `file` entry's file name (LIT-31). */
+  fileName?: string | null;
 };
 
 export type HistoryPage = {
