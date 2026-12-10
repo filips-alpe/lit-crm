@@ -84,9 +84,12 @@ export interface ItcrmFilter {
   search: string;
 }
 
+/** A `data_auditing` row: the Data row as it was before an update (no time, no actor). */
 export interface ItcrmAuditRow {
   id: number;
   rowId: number;
+  /** The old row, shaped like Data (`id` = ID_Row; no Changes, NoteText or Color in it). */
+  row: ItcrmData;
 }
 
 export interface ItcrmPhotoTag {
@@ -148,6 +151,43 @@ function num(row: ItcrmRow, name: string): number {
   return typeof v === 'number' ? v : Number(v);
 }
 
+/** A Data (or data_auditing) row; a column the table lacks reads as its empty value. */
+function dataRow(r: ItcrmRow, id: number): ItcrmData {
+  return {
+    id,
+    idDoc: str(r, 'IDDoc'),
+    userId: num(r, 'IDUser'),
+    orderId: num(r, 'IDOrder'),
+    textOrder: str(r, 'TextOrder'),
+    typeId: num(r, 'IDType'),
+    textType: str(r, 'TextType'),
+    sum: num(r, 'Sum'),
+    hours: num(r, 'Hours'),
+    placeTaken: str(r, 'PlaceTaken'),
+    placeDone: str(r, 'PlaceDone'),
+    personId: num(r, 'IDPerson'),
+    note: str(r, 'Note'),
+    date: str(r, 'Date'),
+    bookNote: str(r, 'BookNote'),
+    totalPrice: num(r, 'TotalPrice'),
+    priceNote: str(r, 'PriceNote'),
+    addDate: str(r, 'AddDate'),
+    remindDate: str(r, 'RemindDate'),
+    remindDateEnd: str(r, 'RemindDateEnd'),
+    remindTo: num(r, 'RemindTo'),
+    status: num(r, 'Status'),
+    allDay: num(r, 'allDay'),
+    changes: str(r, 'Changes'),
+    noteText: str(r, 'NoteText'),
+    dead: {
+      Hidden: num(r, 'Hidden'),
+      AdminEdit: num(r, 'AdminEdit'),
+      Noma: num(r, 'Noma'),
+      Color: str(r, 'Color'),
+    },
+  };
+}
+
 export async function loadSource(reader: ItcrmReader): Promise<ItcrmSource> {
   const present = await reader.tables();
   const has = (t: string) => present.some((p) => p.toLowerCase() === t.toLowerCase());
@@ -179,39 +219,7 @@ export async function loadSource(reader: ItcrmReader): Promise<ItcrmSource> {
     status: num(r, 'Status'),
     changes: str(r, 'Changes'),
   }));
-  const data = (await rows('Data')).map((r) => ({
-    id: num(r, 'ID'),
-    idDoc: str(r, 'IDDoc'),
-    userId: num(r, 'IDUser'),
-    orderId: num(r, 'IDOrder'),
-    textOrder: str(r, 'TextOrder'),
-    typeId: num(r, 'IDType'),
-    textType: str(r, 'TextType'),
-    sum: num(r, 'Sum'),
-    hours: num(r, 'Hours'),
-    placeTaken: str(r, 'PlaceTaken'),
-    placeDone: str(r, 'PlaceDone'),
-    personId: num(r, 'IDPerson'),
-    note: str(r, 'Note'),
-    date: str(r, 'Date'),
-    bookNote: str(r, 'BookNote'),
-    totalPrice: num(r, 'TotalPrice'),
-    priceNote: str(r, 'PriceNote'),
-    addDate: str(r, 'AddDate'),
-    remindDate: str(r, 'RemindDate'),
-    remindDateEnd: str(r, 'RemindDateEnd'),
-    remindTo: num(r, 'RemindTo'),
-    status: num(r, 'Status'),
-    allDay: num(r, 'allDay'),
-    changes: str(r, 'Changes'),
-    noteText: str(r, 'NoteText'),
-    dead: {
-      Hidden: num(r, 'Hidden'),
-      AdminEdit: num(r, 'AdminEdit'),
-      Noma: num(r, 'Noma'),
-      Color: str(r, 'Color'),
-    },
-  }));
+  const data = (await rows('Data')).map((r) => dataRow(r, num(r, 'ID')));
   const filters = (await rows('Filters')).map((r) => ({
     id: num(r, 'ID'),
     name: str(r, 'Name'),
@@ -234,6 +242,7 @@ export async function loadSource(reader: ItcrmReader): Promise<ItcrmSource> {
   const dataAuditing = (await rows('data_auditing')).map((r) => ({
     id: num(r, 'ID'),
     rowId: num(r, 'ID_Row'),
+    row: dataRow(r, num(r, 'ID_Row')),
   }));
   const photoTagger = (await rows('photo_tagger')).map((r) => ({
     id: num(r, 'ID'),

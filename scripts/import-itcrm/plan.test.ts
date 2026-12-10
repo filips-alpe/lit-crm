@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptySnapshot, parseIdList, planImport, type Anomaly } from './plan';
-import { base, data, filter, user } from './testSource';
+import { audit, base, data, filter, user } from './testSource';
 
 const kinds = (as: Anomaly[]) => as.map((a) => `${a.table}#${a.id ?? '-'} ${a.kind}`);
 
@@ -133,7 +133,7 @@ describe('planImport anomalies', () => {
           filter(2, { name: '' }),
           filter(3, { status: 4 }),
         ],
-        dataAuditing: [{ id: 1, rowId: 99 }],
+        dataAuditing: [audit(1, 99)],
       }),
       emptySnapshot(),
       { admin: 'admin' },

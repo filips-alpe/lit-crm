@@ -31,7 +31,8 @@ export type AnomalyKind =
   | 'bad-date'
   | 'unmapped-status'
   | 'unstorable-value'
-  | 'no-admin';
+  | 'no-admin'
+  | 'bad-history';
 
 export interface Anomaly {
   table: string;
@@ -396,7 +397,7 @@ export function planImport(
     create: 0,
     update: 0,
     skipped: 0,
-    note: 'history import not planned yet',
+    note: 'pairs history entries, see History',
   });
   tables.push({
     table: 'photo_tagger',

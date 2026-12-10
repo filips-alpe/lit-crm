@@ -47,7 +47,7 @@ export interface TableResult {
   skipped: number;
 }
 
-type Op = Prisma.PrismaPromise<unknown>;
+export type Op = Prisma.PrismaPromise<unknown>;
 
 export interface ImportOptions {
   /** Login that must end up an admin (required). */
@@ -63,7 +63,7 @@ const LAYOUT_JSON: Prisma.InputJsonValue = {
 };
 
 /** Existing records carrying an `itcrm:<table>:` reference: reference -> record id. */
-async function existingRefs(db: PrismaClient, table: string): Promise<Map<string, string>> {
+export async function existingRefs(db: PrismaClient, table: string): Promise<Map<string, string>> {
   const like = `itcrm:${table}:%`;
   const rows = await db.$queryRaw<{ id: string; ref: string }[]>`
     SELECT id, ref FROM lit_record, unnest("references") AS ref WHERE ref LIKE ${like}`;

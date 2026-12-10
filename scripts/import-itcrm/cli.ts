@@ -3,8 +3,8 @@
  *   [--files <dir>] [--dry-run] [--i-mean-it]`
  *
  * LIT-35. `--dry-run` plans only. A real run (which needs `--admin`) imports users, types,
- * projects, records (templates included) and saved filters, one transaction per table; the
- * history and file steps (20, 21) are not built yet.
+ * projects, records (templates included) and saved filters, one transaction per table, then
+ * their history (one more transaction); the file step (21) is not built yet.
  */
 import { existsSync } from 'node:fs';
 import {
@@ -13,9 +13,11 @@ import {
   importEntities,
   type TableResult,
 } from './importEntities';
+import { placeholderIds, planHistory } from './history';
+import { importHistory, type HistoryResult } from './importHistory';
 import { planImport } from './plan';
 import { openSource, SourceError, type ItcrmReader } from './reader';
-import { formatPlan } from './report';
+import { formatHistory, formatPlan } from './report';
 import { loadSource } from './source';
 import { checkTarget, connectTarget, readTargetSnapshot } from './target';
 
@@ -77,6 +79,17 @@ export function formatResults(results: TableResult[]): string {
   ].join('\n');
 }
 
+export function formatHistoryResult(h: HistoryResult): string {
+  const lines = [
+    `History: created ${h.created}, already there ${h.alreadyThere}`,
+    ...(['lit_record', 'lit_project_record', 'lit_project'] as const).map(
+      (t) => `  ${t.padEnd(19)} created ${h.byTable[t]}`,
+    ),
+    ...formatHistory(h.plan, 'History plan').slice(1),
+  ];
+  return lines.join('\n');
+}
+
 export async function main(argv: string[], env: { DATABASE_URL?: string }): Promise<number> {
   const parsed = parseArgs(argv);
   if ('error' in parsed) {
@@ -124,11 +137,17 @@ export async function main(argv: string[], env: { DATABASE_URL?: string }): Prom
     const source = await loadSource(reader);
     const snapshot = await readTargetSnapshot(db);
     const plan = planImport(source, snapshot, { admin: parsed.admin });
-    console.log(formatPlan(plan, { kind: reader.kind, path: parsed.source }));
-    if (parsed.dryRun) return 0;
+    const from = { kind: reader.kind, path: parsed.source };
+    if (parsed.dryRun) {
+      console.log(formatPlan(plan, from, planHistory(source, placeholderIds(source, plan))));
+      return 0;
+    }
+    console.log(formatPlan(plan, from));
     const results = await importEntities(db, source, plan, { admin: parsed.admin as string });
     console.log(formatResults(results));
-    console.log('History and files are not imported yet (LIT-35 steps 20 and 21).');
+    const history = await importHistory(db, source, plan, { done: results });
+    console.log(formatHistoryResult(history));
+    console.log('Files are not imported yet (LIT-35 step 21).');
     return 0;
   } catch (e) {
     if (e instanceof ImportFailedError) {
