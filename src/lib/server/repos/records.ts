@@ -22,6 +22,7 @@ import {
   type LastEditor,
   type RecordFields,
 } from '$lib/recordMerge';
+import { deleteBlobs, purgeableBlobKeys } from './fileBlobs';
 
 const person = {
   select: { id: true, username: true, name: true, color: true, avatarSeed: true },
@@ -766,10 +767,12 @@ export class RecordNotInactiveError extends Error {
 /** Hard-delete an INACTIVE record; its project links and mentions cascade. Whoever may write the
  *  record may purge it (the delete policy is the write set); anyone else gets
  *  {@link ForbiddenError}. An ACTIVE record is refused with {@link RecordNotInactiveError}, also
- *  when it is restored between the check and the delete. */
+ *  when it is restored between the check and the delete. Its file records (LIT-31) go with it
+ *  (database trigger), and so do their blobs, once the delete has succeeded. */
 export async function purgeRecord(id: string): Promise<void> {
   const row = await prisma.record.findUnique({ where: { id }, select: { status: true } });
   if (row?.status === 'ACTIVE') throw new RecordNotInactiveError(id);
+  const blobKeys = await purgeableBlobKeys(id);
   try {
     await prisma.record.delete({ where: { id, status: 'INACTIVE' } });
   } catch (e) {
@@ -780,6 +783,7 @@ export async function purgeRecord(id: string): Promise<void> {
     if (asForbidden(e)) throw new ForbiddenError();
     throw e;
   }
+  await deleteBlobs(blobKeys);
 }
 
 async function writeRecord(
