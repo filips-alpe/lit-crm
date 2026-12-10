@@ -25,7 +25,8 @@ import {
 import { deactivateRecord, purgeRecord, RecordNotInactiveError } from './records';
 
 // Files (LIT-31) are records of the built-in `file` type; the database decides who sees them
-// (a parented file follows its parent, a project file its project). World: alice creates R1
+// (a file has its own permissions: admin, creator/assignee, grants, linked projects; access
+// to the parent gives nothing). World: alice creates R1
 // (in her project P); bob creates R2; dora reads R2 through a READ grant; Rh is hidden.
 
 /** A temp-dir store that can run a hook inside `put` (to break the record write after it). */
@@ -159,36 +160,127 @@ describe('attach to a record', () => {
   });
 });
 
-describe('who sees a parented file', () => {
-  it('follows the parent: readers and grantees see it, others do not; the gateway never', async () => {
+describe('who sees a file: its own permissions, never the parent’s', () => {
+  const sees = async (uid: string, id: string) =>
+    runAs(uid, () => getFile(id)).then(
+      () => true,
+      (e: unknown) => {
+        if (e instanceof FileNotFoundError) return false;
+        throw e;
+      },
+    );
+
+  it('its creator and an admin see it; a parent-only reader does not; the gateway never', async () => {
     const f2 = await attach(w.bob.id, w.r2.id, pdf('r2.pdf'));
-    expect(await names(w.dora.id, w.r2.id)).toEqual(['r2.pdf']);
+    expect(await names(w.bob.id, w.r2.id)).toEqual(['r2.pdf']);
     expect(await names(w.admin.id, w.r2.id)).toEqual(['r2.pdf']);
+    // dora reads R2 through a record grant: that gives her nothing on its file
+    expect(await names(w.dora.id, w.r2.id)).toEqual([]);
+    expect(await sees(w.dora.id, f2.id)).toBe(false);
     await expect(names(w.alice.id, w.r2.id)).rejects.toBeInstanceOf(FileNotFoundError);
-    await expect(runAs(w.alice.id, () => getFile(f2.id))).rejects.toBeInstanceOf(FileNotFoundError);
+    expect(await sees(w.alice.id, f2.id)).toBe(false);
     expect(await gatewaySees(w.bob.id, f2.id)).toBe(false);
     expect(await gatewaySees(w.bob.id, w.r2.id)).toBe(true);
   });
 
-  it('an ownerId on the parent changes nothing: its readers keep the file, the owner gets none', async () => {
-    const f = await attach(w.alice.id, w.r1.id);
-    await prismaOwner.record.update({ where: { id: w.r1.id }, data: { ownerId: w.bob.id } });
-    for (const uid of [w.alice.id, w.admin.id]) {
-      expect((await runAs(uid, () => getFile(f.id))).id).toBe(f.id);
-      expect(await names(uid, w.r1.id)).toHaveLength(1);
-    }
-    await expect(runAs(w.bob.id, () => getFile(f.id))).rejects.toBeInstanceOf(FileNotFoundError);
+  it('its assignee sees it', async () => {
+    const f = await attach(w.bob.id, w.r2.id);
+    await prismaOwner.record.update({ where: { id: f.id }, data: { assigneeId: w.dora.id } });
+    expect(await sees(w.dora.id, f.id)).toBe(true);
+    expect(await names(w.dora.id, w.r2.id)).toHaveLength(1);
   });
 
-  it('a hidden parent hides its files from non-admins', async () => {
-    const f = await attach(w.admin.id, w.rh.id);
-    expect(await names(w.admin.id, w.rh.id)).toHaveLength(1);
-    await expect(runAs(w.alice.id, () => getFile(f.id))).rejects.toBeInstanceOf(FileNotFoundError);
+  it('grants on the file itself count: by record, by person, by type; by the parent do not', async () => {
+    const f = await attach(w.bob.id, w.r2.id);
+    expect(await sees(w.alice.id, f.id)).toBe(false);
+    const g = await prismaOwner.grant.create({
+      data: { userId: w.alice.id, recordId: f.id, level: 'READ' },
+    });
+    expect(await sees(w.alice.id, f.id)).toBe(true);
+    await prismaOwner.grant.delete({ where: { id: g.id } });
+    const p = await prismaOwner.grant.create({
+      data: { userId: w.alice.id, personId: w.bob.id, level: 'READ' },
+    });
+    expect(await sees(w.alice.id, f.id)).toBe(true);
+    await prismaOwner.grant.delete({ where: { id: p.id } });
+    await prismaOwner.grant.create({
+      data: { userId: w.alice.id, typeId: await runAs(w.admin.id, fileTypeId), level: 'READ' },
+    });
+    expect(await sees(w.alice.id, f.id)).toBe(true);
+  });
+
+  it('a project it is linked to gives its readers the file, not the parent’s readers', async () => {
+    const f = await attach(w.bob.id, w.r2.id);
+    await prismaOwner.projectRecord.create({ data: { projectId: w.project.id, recordId: f.id } });
+    // alice created P
+    expect(await sees(w.alice.id, f.id)).toBe(true);
+    // a project READ grant is enough
+    expect(await sees(w.dora.id, f.id)).toBe(false);
+    await prismaOwner.grant.create({
+      data: { userId: w.dora.id, projectId: w.project.id, level: 'READ' },
+    });
+    expect(await sees(w.dora.id, f.id)).toBe(true);
+  });
+
+  it('an ownerId on the parent or the file changes nothing', async () => {
+    const f = await attach(w.alice.id, w.r1.id);
+    await prismaOwner.record.update({ where: { id: w.r1.id }, data: { ownerId: w.bob.id } });
+    await prismaOwner.record.update({ where: { id: f.id }, data: { ownerId: w.bob.id } });
+    for (const uid of [w.alice.id, w.admin.id]) {
+      expect(await sees(uid, f.id)).toBe(true);
+      expect(await names(uid, w.r1.id)).toHaveLength(1);
+    }
+    expect(await sees(w.bob.id, f.id)).toBe(false);
+  });
+
+  it('a hidden file is admin-only, its creator included', async () => {
+    const f = await attach(w.bob.id, w.r2.id);
+    await prismaOwner.record.update({ where: { id: f.id }, data: { hidden: true } });
+    expect(await sees(w.bob.id, f.id)).toBe(false);
+    expect(await sees(w.admin.id, f.id)).toBe(true);
+  });
+
+  it('a visible file under a hidden parent stays visible to the file’s own readers', async () => {
+    const f = await attach(w.alice.id, w.r1.id);
+    await prismaOwner.record.update({ where: { id: f.id }, data: { recordId: w.rh.id } });
+    expect(await sees(w.alice.id, f.id)).toBe(true);
+    expect(await sees(w.bob.id, f.id)).toBe(false);
+  });
+
+  it('attaching a file to a record, or moving it off one, needs write on that record', async () => {
+    const typeId = await runAs(w.admin.id, fileTypeId);
+    // bob cannot write R1: the database refuses a file row under it, even his own
+    await expect(
+      runAs(w.bob.id, () =>
+        prisma.record.create({
+          data: { typeId, creatorId: w.bob.id, recordId: w.r1.id, title: 'x.pdf' },
+        }),
+      ),
+    ).rejects.toThrow(/write on its parent/);
+    const f = await attach(w.bob.id, w.r2.id);
+    await expect(
+      runAs(w.bob.id, () =>
+        prisma.record.update({ where: { id: f.id }, data: { recordId: w.r1.id } }),
+      ),
+    ).rejects.toThrow(/write on its parent/);
+    // alice's file under R1, moved by the owner connection to bob's R2, then alice tries to
+    // take it back: she may write the file but not R2
+    const fa = await attach(w.alice.id, w.r1.id);
+    await prismaOwner.record.update({ where: { id: fa.id }, data: { recordId: w.r2.id } });
+    await expect(
+      runAs(w.alice.id, () =>
+        prisma.record.update({ where: { id: fa.id }, data: { recordId: w.r1.id } }),
+      ),
+    ).rejects.toThrow(/off its parent/);
+    // renaming needs no write on the parent
+    await runAs(w.alice.id, () =>
+      prisma.record.update({ where: { id: fa.id }, data: { title: 'renamed.pdf' } }),
+    );
   });
 });
 
 describe('project files', () => {
-  it('live in the project (not among its records’ files) and follow its visibility', async () => {
+  it('live in the project (not among its records’ files); its readers see them', async () => {
     await attach(w.alice.id, w.r1.id, pdf('attached.pdf'));
     const pf = await runAs(w.alice.id, () =>
       createFile({ projectId: w.project.id }, pdf('brief.pdf')),
@@ -200,6 +292,25 @@ describe('project files', () => {
     expect(await list(w.admin.id)).toEqual(['brief.pdf']);
     await expect(list(w.bob.id)).rejects.toBeInstanceOf(FileNotFoundError);
     expect(await gatewaySees(w.alice.id, pf.id)).toBe(false);
+  });
+
+  it('an unlinked project file is its creator’s and an admin’s only', async () => {
+    const pf = await runAs(w.alice.id, () =>
+      createFile({ projectId: w.project.id }, pdf('brief.pdf')),
+    );
+    await prismaOwner.grant.create({
+      data: { userId: w.bob.id, projectId: w.project.id, level: 'READ' },
+    });
+    const sees = (uid: string) =>
+      runAs(uid, () => getFile(pf.id)).then(
+        () => true,
+        () => false,
+      );
+    expect(await sees(w.bob.id)).toBe(true);
+    await prismaOwner.projectRecord.deleteMany({ where: { recordId: pf.id } });
+    expect(await sees(w.alice.id)).toBe(true);
+    expect(await sees(w.admin.id)).toBe(true);
+    expect(await sees(w.bob.id)).toBe(false);
   });
 
   it('someone who may read but not use the project cannot add to it; no blob is left', async () => {
@@ -221,6 +332,8 @@ describe('project files', () => {
 describe('trash, restore, purge', () => {
   it('deactivate hides from the default list; restore brings it back; needs WRITE', async () => {
     const f = await attach(w.bob.id, w.r2.id);
+    // dora may read the file (a READ grant on it), not write it
+    await prismaOwner.grant.create({ data: { userId: w.dora.id, recordId: f.id, level: 'READ' } });
     await expect(runAs(w.dora.id, () => deactivateFile(f.id))).rejects.toBeInstanceOf(
       ForbiddenError,
     );

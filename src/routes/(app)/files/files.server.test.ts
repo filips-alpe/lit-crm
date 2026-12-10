@@ -221,8 +221,10 @@ describe('GET /files/[id]', () => {
     expect((await download(w.alice.id, hidden.id)).status).toBe(404);
   });
 
-  it('lets a READ grantee download what they can read', async () => {
+  it('lets a READ grantee of the file download it; reading the parent alone gives 404', async () => {
     const [f] = await attach(w.bob.id, w.r2.id, [pdf()]);
+    expect((await download(w.dora.id, f.id)).status).toBe(404);
+    await prismaOwner.grant.create({ data: { userId: w.dora.id, recordId: f.id, level: 'READ' } });
     expect((await download(w.dora.id, f.id)).status).toBe(200);
   });
 });
@@ -246,6 +248,7 @@ describe('GET /files/[id]/thumb', () => {
 describe('trash and restore', () => {
   it('trashes a file out of the list and restores it; a reader cannot', async () => {
     const [f] = await attach(w.bob.id, w.r2.id, [pdf()]);
+    await prismaOwner.grant.create({ data: { userId: w.dora.id, recordId: f.id, level: 'READ' } });
 
     expect((await trash(w.dora.id, f.id)).status).toBe(403);
     expect((await trash(w.alice.id, f.id)).status).toBe(404);

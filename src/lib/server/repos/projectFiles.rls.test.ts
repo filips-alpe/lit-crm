@@ -74,12 +74,13 @@ describe('the Files tab list', () => {
     await addToProject(w.alice.id, 'brief.pdf');
     await attach(w.alice.id, w.r1.id, 'r1.pdf');
     await attach(w.bob.id, w.r2.id, 'r2.pdf');
-    await link(w.r2.id); // the project's creator reads its linked records through the project
+    await link(w.r2.id); // the project's creator reads R2 through the project
     const r3 = await prismaOwner.record.create({
       data: { typeId: w.type.id, title: 'R3', creatorId: w.bob.id } as never,
     });
     await attach(w.bob.id, r3.id, 'unlinked-elsewhere.pdf');
-    expect(await tab(w.alice.id)).toEqual(['brief.pdf@-', 'r1.pdf@R1', 'r2.pdf@R2']);
+    // alice reads R2 through the project, but not bob's file on it: a file has its own rules
+    expect(await tab(w.alice.id)).toEqual(['brief.pdf@-', 'r1.pdf@R1']);
     expect(await tab(w.admin.id)).toEqual(['brief.pdf@-', 'r1.pdf@R1', 'r2.pdf@R2']);
     const [, entry] = await runAs(w.alice.id, () => listProjectFiles(w.project.id));
     expect(entry.record).toMatchObject({ id: w.r1.id, title: 'R1', typeCode: w.type.code });
@@ -136,8 +137,10 @@ describe('rename', () => {
     );
   });
 
-  it('renames an attachment under its parent’s rules', async () => {
+  it('renames an attachment under its own rules', async () => {
     const f = await attach(w.bob.id, w.r2.id, 'a.pdf');
+    // dora reads R2 (record grant); a READ grant on the file lets her see it, not rename it
+    await prismaOwner.grant.create({ data: { userId: w.dora.id, recordId: f.id, level: 'READ' } });
     await expect(runAs(w.dora.id, () => renameFile(f.id, 'b.pdf'))).rejects.toBeInstanceOf(
       ForbiddenError,
     );
@@ -225,13 +228,14 @@ describe('zip selection', () => {
     const own = await addToProject(w.alice.id, 'p.pdf');
     const att = await attach(w.alice.id, w.r1.id, 'r1.pdf');
     await link(w.r2.id);
-    const hidden = await attach(w.bob.id, w.r2.id, 'r2.pdf'); // readable through the project
+    // alice reads R2 through the project, not bob's file on it
+    const hidden = await attach(w.bob.id, w.r2.id, 'r2.pdf');
     const trashed = await addToProject(w.alice.id, 't.pdf');
     await runAs(w.alice.id, () => deactivateFile(trashed.id));
     const got = await runAs(w.alice.id, () =>
       projectZipSelection(w.project.id, [att.id, hidden.id, trashed.id, own.id, 'nope']),
     );
-    expect(got.map((f) => f.name)).toEqual(['p.pdf', 'r1.pdf', 'r2.pdf']);
+    expect(got.map((f) => f.name)).toEqual(['p.pdf', 'r1.pdf']);
     await expect(
       runAs(w.bob.id, () => projectZipSelection(w.project.id, [own.id])),
     ).rejects.toBeInstanceOf(FileNotFoundError);

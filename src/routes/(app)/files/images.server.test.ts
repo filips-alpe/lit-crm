@@ -88,6 +88,10 @@ const annotate = (
 const rect = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
 const fileOf = async (res: Response) => ((await res.json()) as { file: FileView }).file;
 
+/** A READ grant on the file itself (reading its parent gives nothing on the file). */
+const readFile = (userId: string, recordId: string) =>
+  prismaOwner.grant.create({ data: { userId, recordId, level: 'READ' } });
+
 describe('primary image', () => {
   it('pins one image, unpins its siblings, and unpins', async () => {
     const [a, b] = await attach(w.alice.id, w.r1.id, [await png('a.png'), await png('b.png')]);
@@ -128,6 +132,8 @@ describe('primary image', () => {
     const [doc] = await attach(w.alice.id, w.r1.id, [pdf()]);
     expect((await pin(w.alice.id, doc.id)).status).toBe(400);
     const [img] = await attach(w.bob.id, w.r2.id, [await png('x.png')]);
+    expect((await pin(w.dora.id, img.id)).status).toBe(404);
+    await readFile(w.dora.id, img.id);
     expect((await pin(w.dora.id, img.id)).status).toBe(403);
     expect((await pin(w.alice.id, img.id)).status).toBe(404);
     expect((await pin(w.bob.id, img.id, 'stale-version')).status).toBe(409);
@@ -216,8 +222,9 @@ describe('annotations', () => {
     expect(stillOne.annotations).toHaveLength(1);
   });
 
-  it('needs WRITE on the parent: a reader gets 403, an unreadable file 404', async () => {
+  it('needs WRITE: a reader of the file gets 403, an unreadable file 404', async () => {
     const [img] = await attach(w.bob.id, w.r2.id, [await png('a.png')]);
+    await readFile(w.dora.id, img.id);
     const added = await fileOf(await annotate(w.bob.id, img.id, 'POST', { ...rect, message: 'b' }));
     const id = added.annotations[0].id;
     expect((await annotate(w.dora.id, img.id, 'POST', { ...rect, message: 'd' })).status).toBe(403);
