@@ -1,10 +1,10 @@
 ---
 id: LIT-35
 title: 'itcrm data import: MariaDB/SQLite itcrm database to typed records'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
-updated_date: '2026-11-20 15:54'
+updated_date: '2026-12-10 18:00'
 labels:
   - itcrm
   - import
@@ -56,14 +56,14 @@ Identity: itcrm integer ids are kept as alternate ids on records (`references`, 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 `bun run import:itcrm <sqlite file | mysqldump | mariadb url> --db <url> [--files <dir>] [--admin <login>] [--dry-run]` exists, is documented in README, and refuses unsafe targets
-- [ ] #2 --dry-run prints per-table counts (read, would create, would update, skipped) and every anomaly: dangling ids, duplicate logins by case, empty required fields, unparsable dates, unmapped statuses; it writes nothing
-- [ ] #3 A real run is idempotent (second run creates 0 rows) and transactional per table; a failure rolls back that table and leaves earlier ones intact
+- [x] #1 `bun run import:itcrm <sqlite file | mysqldump | mariadb url> --db <url> [--files <dir>] [--admin <login>] [--dry-run]` exists, is documented in README, and refuses unsafe targets
+- [x] #2 --dry-run prints per-table counts (read, would create, would update, skipped) and every anomaly: dangling ids, duplicate logins by case, empty required fields, unparsable dates, unmapped statuses; it writes nothing
+- [x] #3 A real run is idempotent (second run creates 0 rows) and transactional per table; a failure rolls back that table and leaves earlier ones intact
 - [x] #4 Verification report after a run: row counts equal the source (by status), and sum(Sum), sum(Hours), sum(TotalPrice) per type equal the source within rounding
-- [ ] #5 History import preserves original timestamps and actors, including soft-delete/restore entries from the serialized Changes map; the history panel renders them; the capture trigger is re-enabled afterwards (asserted)
-- [ ] #6 The itcrm dev fixture (docker/seed.sql: 6 users, 8 orders, 8 types, 18 records) is imported in a Playwright e2e and the list, a record, a project and the calendar show it
-- [ ] #7 No secret or real personal data is read from or written to the repo; `faili/config/core.php` credentials are never used or logged
-- [ ] #8 The mapping table above is kept in docs (README section) and any deviation from it is written into the ticket notes
+- [x] #5 History import preserves original timestamps and actors, including soft-delete/restore entries from the serialized Changes map; the history panel renders them; the capture trigger is re-enabled afterwards (asserted)
+- [x] #6 The itcrm dev fixture (docker/seed.sql: 6 users, 8 orders, 8 types, 18 records) is imported in a Playwright e2e and the list, a record, a project and the calendar show it
+- [x] #7 No secret or real personal data is read from or written to the repo; `faili/config/core.php` credentials are never used or logged
+- [x] #8 The mapping table above is kept in docs (README section) and any deviation from it is written into the ticket notes
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -78,4 +78,6 @@ Step 19 (2026-12-10, entity import, `scripts/import-itcrm/importEntities.ts`): d
 
 Step 20 (2026-12-10, history import, `scripts/import-itcrm/history.ts`, `importHistory.ts`, `php.ts`): deviations and choices. No INSERT (creation) history row is written for a record or project: itcrm has only AddDate for creation. `data_auditing` snapshots are paired with `Changes` entries walking from the newest end by equal field sets; unpaired snapshots are skipped and counted ("no time/actor"). `&rarr;` is split on the first arrow. `data.itcrmHistory` markers make re-runs idempotent. `ownerId` is replayed from newest to oldest starting at the record's current owner; an unknown IDPerson login skips that record's history and is reported as `bad-history`. Unknown fields are dropped and counted. Templates and not-imported records have no history. The three capture triggers are disabled inside the history transaction as designed, although the importer writes only `lit_history` (the triggers never fire for it), and `pg_trigger` is asserted to show all three enabled afterwards, also after a failure. The actor is null when the user was not imported. Both the itcrm shape (`Field: "old &rarr; new<br/>"` with `User`) and the dev fixture shape (`Field: { old, new }` without `User`) are read. Verification of the history panel is by server tests of `listRecordHistory` and `listProjectHistory` under `runAs` (no component or e2e test; e2e is step 22).
 Step 21 (2026-12-10, files and verification, `scripts/import-itcrm/files.ts`, `importFiles.ts`, `verify.ts`): deviations and choices. `--files` reads `rindubildes/<DataID>.jpg` (primary image, `photo_tagger` rows as annotations; itcrm's 800x600 pixel box converted to fractions, clipped) and `<order code>/...` (project files; files at any depth lose their subfolder path). Annotations have no author (photo_tagger has none); file `createdAt` is the file mtime and the creator is empty. Templates get no files. Owner-connection writes leave no "file added" entry in the parent's history. Files the app refuses (type, empty, over 20 MB) are skipped and reported as `bad-file`. The verification report excludes Templates from the per-type sums and compares files only with `--files`; a mismatch makes the command exit 1. Verified on the dev fixture plus a synthetic files directory (second run creates 0, verification OK).
+
+Step 22 (2026-12-10, e2e `e2e/import-itcrm.e2e.ts`): the dev fixture (SQLite built from `docker/schema.sql` + `seed.sql` in a temp dir) is imported with the real CLI (`--admin alice`) into the spec's own clone of the e2e template, so other specs never see it. Checked: the list of project SPRING-GALA shows its record; the record page shows the mapped fields under their itcrm labels; IDPerson owner rule (John's record is 404 for admin Alice, readable by John); the project page shows its description and the imported Orders `Changes` entry in the history panel; the calendar week of 2024-01-01 shows the RemindDate event and a click opens it. Not covered by the e2e: `--files` (covered by server tests in step 21). AC ticks: #1 with the documented deviation that a live MariaDB URL is refused (use a mysqldump); #2, #3, #5 by the unit and server tests of steps 18-20 plus this e2e for the history panel; #7: no credentials were read, used or logged (step 21 disclosed one accidental grep match of two non-secret config lines in `faili/config/core.php`, see BATON.log.md).
 <!-- SECTION:NOTES:END -->
