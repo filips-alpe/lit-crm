@@ -4,7 +4,10 @@
  *
  * LIT-35. `--dry-run` plans only. A real run (which needs `--admin`) imports users, types,
  * projects, records (templates included) and saved filters, one transaction per table, then
- * their history (one more transaction); the file step (21) is not built yet.
+ * their history (one more transaction). With `--files <dir>` the files follow (primary images of
+ * Data rows from `rindubildes/<DataID>.jpg`, project files from `<order code>/...`), through the
+ * app's storage (`FILE_STORAGE`). A dry run with `--files` only prints the files plan. A real
+ * run ends with the verification report (counts by status, sums per type); exit 1 on mismatch.
  */
 import { existsSync } from 'node:fs';
 import {
@@ -14,11 +17,16 @@ import {
   type TableResult,
 } from './importEntities';
 import { placeholderIds, planHistory } from './history';
+import { createFileStorage } from '../../src/lib/files/storage/config.server';
+import { planFiles, scanFiles, type FilesPlan } from './files';
+import { importFiles, type FilesResult } from './importFiles';
 import { importHistory, type HistoryResult } from './importHistory';
 import { planImport } from './plan';
 import { openSource, SourceError, type ItcrmReader } from './reader';
 import { formatHistory, formatPlan } from './report';
-import { loadSource } from './source';
+import { loadSource, type ItcrmSource } from './source';
+import { formatVerify, verifyImport } from './verify';
+import type { ImportPlan } from './plan';
 import { checkTarget, connectTarget, readTargetSnapshot } from './target';
 
 export interface CliArgs {
@@ -90,7 +98,55 @@ export function formatHistoryResult(h: HistoryResult): string {
   return lines.join('\n');
 }
 
-export async function main(argv: string[], env: { DATABASE_URL?: string }): Promise<number> {
+export function formatFilesPlan(p: FilesPlan, title = 'Files plan'): string {
+  const s = p.stats;
+  const lines = [
+    `${title}: ${s.scanned} scanned, ${p.files.length} to import (${s.rowImages} row images, ${s.projectFiles} project files), ${p.skipped.length} skipped`,
+    `  annotations: ${s.tagsRead} read, ${s.tagsPlanned} planned, ${s.tagsSkipped} skipped`,
+  ];
+  const reasons = new Map<string, number>();
+  for (const k of p.skipped) reasons.set(k.reason, (reasons.get(k.reason) ?? 0) + 1);
+  for (const [r, n] of reasons) lines.push(`  skipped ${n}: ${r}`);
+  for (const k of p.skipped.slice(0, 20)) lines.push(`    ${k.rel}: ${k.reason}`);
+  if (p.skipped.length > 20) lines.push(`    ... ${p.skipped.length - 20} more`);
+  for (const a of p.anomalies.slice(0, 20)) lines.push(`  anomaly ${a.kind}: ${a.detail}`);
+  if (p.anomalies.length > 20) lines.push(`  ... ${p.anomalies.length - 20} more anomalies`);
+  return lines.join('\n');
+}
+
+export function formatFilesResult(r: FilesResult): string {
+  return [
+    `Files: created ${r.created} (${r.rowImages} row images, ${r.projectFiles} project files), annotations ${r.annotations}, already there ${r.alreadyThere}`,
+    ...(r.noTarget.length
+      ? [
+          `  no target record or project (not created): ${r.noTarget.length}`,
+          ...r.noTarget.slice(0, 20).map((n) => `    ${n}`),
+        ]
+      : []),
+    ...formatFilesPlan(r.plan, 'Files plan').split('\n').slice(1),
+  ].join('\n');
+}
+
+async function filesPlanFor(
+  dir: string,
+  source: ItcrmSource,
+  plan: ImportPlan,
+): Promise<FilesPlan> {
+  const orders = new Map<number, string>();
+  for (const o of source.orders)
+    if (plan.imported.orders.has(o.id)) orders.set(o.id, o.code.trim());
+  return planFiles({
+    entries: await scanFiles(dir),
+    orders,
+    data: plan.imported.data,
+    tags: source.photoTagger,
+  });
+}
+
+export async function main(
+  argv: string[],
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<number> {
   const parsed = parseArgs(argv);
   if ('error' in parsed) {
     console.error(`${parsed.error}\n${USAGE}`);
@@ -140,6 +196,8 @@ export async function main(argv: string[], env: { DATABASE_URL?: string }): Prom
     const from = { kind: reader.kind, path: parsed.source };
     if (parsed.dryRun) {
       console.log(formatPlan(plan, from, planHistory(source, placeholderIds(source, plan))));
+      if (parsed.files)
+        console.log(formatFilesPlan(await filesPlanFor(parsed.files, source, plan)));
       return 0;
     }
     console.log(formatPlan(plan, from));
@@ -147,8 +205,18 @@ export async function main(argv: string[], env: { DATABASE_URL?: string }): Prom
     console.log(formatResults(results));
     const history = await importHistory(db, source, plan, { done: results });
     console.log(formatHistoryResult(history));
-    console.log('Files are not imported yet (LIT-35 step 21).');
-    return 0;
+    let filesExpected: number | undefined;
+    if (parsed.files) {
+      const filesPlan = await filesPlanFor(parsed.files, source, plan);
+      const files = await importFiles(db, createFileStorage(env), filesPlan, {
+        done: results,
+      });
+      console.log(formatFilesResult(files));
+      filesExpected = filesPlan.files.length - files.noTarget.length;
+    }
+    const report = await verifyImport(db, source, plan, filesExpected);
+    console.log(formatVerify(report));
+    return report.ok ? 0 : 1;
   } catch (e) {
     if (e instanceof ImportFailedError) {
       console.error(e.message);

@@ -405,7 +405,7 @@ export function planImport(
     create: 0,
     update: 0,
     skipped: 0,
-    note: 'annotation import not planned yet',
+    note: 'imported as annotations on row images with --files, see Files',
   });
 
   const ownerOnly = [...owners.entries()]

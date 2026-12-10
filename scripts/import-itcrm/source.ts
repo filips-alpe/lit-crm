@@ -92,9 +92,16 @@ export interface ItcrmAuditRow {
   row: ItcrmData;
 }
 
+/** A tag on a row image (`rindubildes/<photoId>.jpg`, photoId = Data ID): pixels on the
+ *  800x600 box itcrm shows the image in. `x` is a VARCHAR in itcrm, read as a number. */
 export interface ItcrmPhotoTag {
   id: number;
   photoId: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  message: string;
 }
 
 export interface ItcrmSource {
@@ -247,6 +254,11 @@ export async function loadSource(reader: ItcrmReader): Promise<ItcrmSource> {
   const photoTagger = (await rows('photo_tagger')).map((r) => ({
     id: num(r, 'ID'),
     photoId: num(r, 'photoid'),
+    x: num(r, 'x'),
+    y: num(r, 'y'),
+    width: num(r, 'width'),
+    height: num(r, 'height'),
+    message: str(r, 'message'),
   }));
 
   const mapped = new Set<string>(MAPPED_TABLES.map((t) => t.toLowerCase()));
