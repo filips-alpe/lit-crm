@@ -1,7 +1,7 @@
 ---
 id: LIT-27
 title: Export the filtered record list to CSV and XLSX
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
 labels:
@@ -31,10 +31,16 @@ Add an export of the current /data query. Rows come through the scoped `prisma` 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 An Export action on /data downloads CSV (UTF-8 with BOM, ; or , per locale setting documented) and XLSX of every record matching the current filters, ordered as the list
-- [ ] #2 Columns follow the type layouts: when one type is filtered, its layout labels in layout order; for a mixed list, the common columns plus type code, creator, assignee, projects, createdAt
-- [ ] #3 Dates and numbers are exported as machine values (ISO date, plain numbers), not locale strings; list fields joined with a documented separator
-- [ ] #4 Masked amounts export as empty and the file says so in a header note or sidecar; a restricted user's export equals what the list shows
-- [ ] #5 Large exports stream (no full in-memory build) and are capped with a clear message above a documented limit; the cap works on Vercel's function limits
-- [ ] #6 Server tests (RLS row/amount visibility), e2e that downloads a file and checks rows
+- [x] #1 An Export action on /data downloads CSV (UTF-8 with BOM, ; or , per locale setting documented) and XLSX of every record matching the current filters, ordered as the list
+- [x] #2 Columns follow the type layouts: when one type is filtered, its layout labels in layout order; for a mixed list, the common columns plus type code, creator, assignee, projects, createdAt
+- [x] #3 Dates and numbers are exported as machine values (ISO date, plain numbers), not locale strings; list fields joined with a documented separator
+- [x] #4 Masked amounts export as empty and the file says so in a header note or sidecar; a restricted user's export equals what the list shows
+- [x] #5 Large exports stream (no full in-memory build) and are capped with a clear message above a documented limit; the cap works on Vercel's function limits
+- [x] #6 Server tests (RLS row/amount visibility), e2e that downloads a file and checks rows
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Shared streaming source `src/lib/server/export/recordExport.ts` (reusable by LIT-17), endpoint `/data/export?<list params>&format=csv|xlsx`, Export menu on /data. CSV: UTF-8 BOM, `;` for lv and `,` otherwise, list values joined ` | `; XLSX via exceljs streaming WorkbookWriter. Cap 20 000 rows, refused with 413 before streaming (README "Export (CSV and XLSX)"). Masked amounts are empty and the amount headers say "amounts withheld for N records". Verified by unit tests, RLS server tests, route tests and `e2e/export.e2e.ts`. Not verified on a real Vercel deployment (local only); the lv `;` delimiter is unit-tested in csv.ts, not through the endpoint.
+<!-- SECTION:NOTES:END -->
