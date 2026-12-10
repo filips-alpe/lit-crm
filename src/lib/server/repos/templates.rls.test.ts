@@ -164,12 +164,14 @@ describe('visibility (ordinary record rules)', () => {
     expect(doras.amountsMasked).toBe(true);
   });
 
-  it('the owner rule applies unchanged: an owned template is its owner’s alone', async () => {
+  it('ownerId changes nothing: an owned template stays visible as before', async () => {
     const t = await save(w.alice.id);
+    const before = [await labels(w.alice.id), await labels(w.bob.id), await labels(w.admin.id)];
+    expect(before[0]).toEqual(['Weekly']);
     await prismaOwner.record.update({ where: { id: t.id }, data: { ownerId: w.bob.id } });
-    expect(await labels(w.bob.id)).toEqual(['Weekly']);
-    expect(await labels(w.alice.id)).toEqual([]);
-    expect(await labels(w.admin.id)).toEqual([]);
+    expect([await labels(w.alice.id), await labels(w.bob.id), await labels(w.admin.id)]).toEqual(
+      before,
+    );
   });
 });
 

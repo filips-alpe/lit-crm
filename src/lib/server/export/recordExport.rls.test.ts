@@ -8,7 +8,7 @@ import { ExportTooLargeError, prepareRecordExport, type RecordExport } from './r
 
 // LIT-27 export source under RLS (see makeWorld): alice reads R1 (sum 100) and her hidden
 // Rh is admin-only; bob reads R2; dora reads R2 through a grant that hides amounts.
-// RO: a note record created by alice but OWNED by bob (LIT-25): bob's alone.
+// RO: a note record created by bob with ownerId alice: a plain field, it gives alice nothing.
 const HEADERS = {
   type: 'Type',
   creator: 'Creator',
@@ -22,7 +22,7 @@ beforeEach(async () => {
   vi.stubEnv('LIT_DB_OWNER_FALLBACK', '');
   w = await makeWorld();
   await prismaOwner.record.create({
-    data: { typeId: w.type.id, creatorId: w.alice.id, ownerId: w.bob.id, title: 'RO', sum: 7 },
+    data: { typeId: w.type.id, creatorId: w.bob.id, ownerId: w.alice.id, title: 'RO', sum: 7 },
   });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -40,7 +40,7 @@ const exportAs = (uid: string, typeIds: string[] = [], options = {}) =>
   });
 
 describe('prepareRecordExport', () => {
-  it('exports only readable records: hidden and owned-by-others never appear', async () => {
+  it('exports only readable records: hidden ones and an ownerId never add a record', async () => {
     const { exp, rows } = await exportAs(w.alice.id, [w.type.id]);
     expect(exp.header('withheld')).toEqual(['Title', 'Sum']);
     expect(rows).toEqual([['R1', 100]]);
@@ -48,7 +48,7 @@ describe('prepareRecordExport', () => {
     expect(exp.masked).toBe(0);
   });
 
-  it("includes the owner's own record for the owner", async () => {
+  it("includes the creator's record for its creator", async () => {
     const { rows } = await exportAs(w.bob.id, [w.type.id]);
     expect(rows.map((r) => r[0]).sort()).toEqual(['R2', 'RO']);
   });

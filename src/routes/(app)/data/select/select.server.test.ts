@@ -6,7 +6,8 @@ import type { ResolvedSelection } from '$lib/records/selection';
 import { GET } from './+server';
 
 // LIT-26 "select all N matching" under RLS (see makeWorld): alice reads R1 and not her
-// admin-only Rh; bob reads R2 and RO (created by alice, owned by bob, LIT-25).
+// admin-only Rh; bob reads R2 and RO (created by bob; its ownerId alice is a plain field
+// and gives her nothing).
 vi.mock('$lib/records/selection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('$lib/records/selection')>()),
   BULK_SELECT_CAP: 2,
@@ -17,7 +18,7 @@ beforeEach(async () => {
   vi.stubEnv('LIT_DB_OWNER_FALLBACK', '');
   w = await makeWorld();
   await prismaOwner.record.create({
-    data: { typeId: w.type.id, creatorId: w.alice.id, ownerId: w.bob.id, title: 'RO' },
+    data: { typeId: w.type.id, creatorId: w.bob.id, ownerId: w.alice.id, title: 'RO' },
   });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -40,7 +41,7 @@ describe('/data/select', () => {
     expect(await res.json()).toEqual({ error: 'unauthorized' });
   });
 
-  it('resolves only records the user can read: hidden ones are absent, the owner rule applies', async () => {
+  it('resolves only records the user can read: hidden ones are absent, ownerId gives nothing', async () => {
     const alice = (await (await resolve(w.alice.id)).json()) as ResolvedSelection;
     const [r1, rh] = await idsOf(['R1', 'Rh']);
     expect(alice.ids).toContain(r1);

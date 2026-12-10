@@ -13,7 +13,8 @@ import {
 //   memo   a second type whose layout writes `note` and `footNote` (text), never `title`
 //   M1     memo by alice, note "Quarterly zebra report", footNote "signed", title "ghost"
 //   M2     memo by alice, assigned to bob, note "zebra"
-//   RO     note-type record created by alice, OWNED by bob, title "zebra secret", sum 77
+//   RO     note-type record created by alice, ownerId bob (a plain field: no access meaning),
+//          title "zebra secret", sum 77
 let w: World;
 let memo: { id: string };
 let m1: { id: string };
@@ -75,7 +76,9 @@ describe('search', () => {
   });
 
   it('every word must match, each anywhere', async () => {
-    expect((await ids(w.alice.id, { search: 'zebra' })).sort()).toEqual([m1.id, m2.id].sort());
+    expect((await ids(w.alice.id, { search: 'zebra' })).sort()).toEqual(
+      [m1.id, m2.id, ro.id].sort(),
+    );
     expect(await ids(w.alice.id, { search: 'zebra report' })).toEqual([m1.id]);
     expect(await ids(w.alice.id, { search: 'zebra nowhere' })).toEqual([]);
     // "memo" (type code) + "bob" (assignee username) narrow to M2.
@@ -99,25 +102,27 @@ describe('search', () => {
   });
 });
 
-describe('owned records', () => {
-  it('never match for anyone but the owner, under any filter', async () => {
-    for (const uid of [w.alice.id, w.admin.id, w.dora.id]) {
-      expect(await ids(uid, { search: 'secret' })).toEqual([]);
-      expect(await ids(uid, { id: ro.id })).toEqual([]);
-      expect(await ids(uid, { amounts: { sum: range(77, 77) } })).toEqual([]);
-      expect(await ids(uid, { creatorId: w.alice.id, typeIds: [w.type.id] })).not.toContain(ro.id);
+describe('ownerId is a plain field', () => {
+  it('matches for the record’s normal readers, never for the owner alone', async () => {
+    for (const uid of [w.alice.id, w.admin.id]) {
+      expect(await ids(uid, { search: 'secret' })).toEqual([ro.id]);
+      expect(await ids(uid, { id: ro.id })).toEqual([ro.id]);
+      expect(await ids(uid, { amounts: { sum: range(77, 77) } })).toEqual([ro.id]);
+      expect(await ids(uid, { creatorId: w.alice.id, typeIds: [w.type.id] })).toContain(ro.id);
     }
-    expect(await ids(w.bob.id, { search: 'secret' })).toEqual([ro.id]);
-    expect(await ids(w.bob.id, { amounts: { sum: range(77, 77) } })).toEqual([ro.id]);
+    for (const uid of [w.bob.id, w.dora.id]) {
+      expect(await ids(uid, { search: 'secret' })).toEqual([]);
+      expect(await ids(uid, { amounts: { sum: range(77, 77) } })).toEqual([]);
+    }
   });
 
-  it('do not count in the total for others', async () => {
+  it('counts in the total for its normal readers', async () => {
     const total = (uid: string) =>
       runAs(uid, async () => (await listRecords({ search: 'zebra' })).total);
-    expect(await total(w.alice.id)).toBe(2);
-    expect(await total(w.admin.id)).toBe(2);
-    // bob: RO (owner) + M2 (assignee).
-    expect(await total(w.bob.id)).toBe(2);
+    expect(await total(w.alice.id)).toBe(3);
+    expect(await total(w.admin.id)).toBe(3);
+    // bob: M2 (assignee) only; owning RO gives him nothing.
+    expect(await total(w.bob.id)).toBe(1);
   });
 });
 
@@ -238,13 +243,15 @@ describe('totals (LIT-22)', () => {
     });
   });
 
-  it('never count an owned record for anyone but its owner', async () => {
-    // RO (sum 77) is owned by bob; alice created it.
-    for (const uid of [w.alice.id, w.admin.id, w.dora.id]) {
-      expect(await totals(uid, { search: 'secret' })).toMatchObject({ count: 0, sum: 0 });
-      expect(await totals(uid, { amounts: { sum: range(77, 77) } })).toMatchObject({ count: 0 });
+  it('count a record with ownerId for its normal readers only', async () => {
+    // RO (sum 77): alice created it, bob is its ownerId (a plain field).
+    for (const uid of [w.alice.id, w.admin.id]) {
+      expect(await totals(uid, { search: 'secret' })).toMatchObject({ count: 1, sum: 77 });
+      expect(await totals(uid, { amounts: { sum: range(77, 77) } })).toMatchObject({ count: 1 });
     }
-    expect(await totals(w.bob.id, { search: 'secret' })).toMatchObject({ count: 1, sum: 77 });
+    for (const uid of [w.bob.id, w.dora.id]) {
+      expect(await totals(uid, { search: 'secret' })).toMatchObject({ count: 0, sum: 0 });
+    }
   });
 });
 
@@ -254,7 +261,7 @@ describe('text filters', () => {
     expect((await ids(w.alice.id, { text: { note: 'zebra' } })).sort()).toEqual(
       [m1.id, m2.id].sort(),
     );
-    expect(await ids(w.alice.id, { text: { title: 'secret' } })).toEqual([]);
+    expect(await ids(w.alice.id, { text: { title: 'secret' } })).toEqual([ro.id]);
   });
 });
 
@@ -264,6 +271,7 @@ describe('getRecordNeighbors', () => {
   let b: { id: string };
   let c: { id: string };
   let d: { id: string };
+  let unreadable: { id: string };
   beforeEach(async () => {
     const at = (n: number) => new Date(Date.UTC(2030, 0, n));
     const mk = (title: string, n: number, extra: Record<string, unknown> = {}) =>
@@ -272,15 +280,15 @@ describe('getRecordNeighbors', () => {
       });
     a = await mk('nb A', 1);
     b = await mk('nb B', 2);
-    // Owned by bob, between B and C: alice never steps onto it.
-    await mk('nb hidden', 3, { ownerId: w.bob.id });
+    // bob's, between B and C (its ownerId alice gives her nothing): alice never steps onto it.
+    unreadable = await mk('nb hidden', 3, { creatorId: w.bob.id, ownerId: w.alice.id });
     c = await mk('nb C', 4);
     d = await mk('nb D', 5);
   });
   const nb = (uid: string, id: string, options: ListRecordsOptions) =>
     runAs(uid, () => getRecordNeighbors(id, options));
 
-  it('follows the list order (desc: prev is newer) and skips owned records', async () => {
+  it('follows the list order (desc: prev is newer) and skips unreadable records', async () => {
     const options: ListRecordsOptions = { search: 'nb' };
     expect(await ids(w.alice.id, options)).toEqual([d.id, c.id, b.id, a.id]);
     expect(await nb(w.alice.id, c.id, options)).toEqual({ prevId: d.id, nextId: b.id });
@@ -306,7 +314,7 @@ describe('getRecordNeighbors', () => {
 
   it('is empty for a record the user cannot read', async () => {
     expect(await nb(w.bob.id, w.r1.id, {})).toEqual({ prevId: null, nextId: null });
-    expect(await nb(w.alice.id, ro.id, {})).toEqual({ prevId: null, nextId: null });
+    expect(await nb(w.alice.id, unreadable.id, {})).toEqual({ prevId: null, nextId: null });
   });
 });
 
@@ -328,12 +336,12 @@ describe('sort by record date and page size (LIT-22)', () => {
     g = await mk('sd G', 3, null);
     h = await mk('sd H', 4, null);
     i = await mk('sd I', 5, new Date(Date.UTC(1778, 2, 1)));
-    // Owned by bob, dated between F and E: alice never sees it in the order.
+    // bob's, dated between F and E (its ownerId alice gives her nothing): alice never sees it.
     await prismaOwner.record.create({
       data: {
         typeId: w.type.id,
-        creatorId: w.alice.id,
-        ownerId: w.bob.id,
+        creatorId: w.bob.id,
+        ownerId: w.alice.id,
         title: 'sd hidden',
         date: new Date(Date.UTC(1778, 1, 1)),
       },

@@ -6,7 +6,7 @@ import { makeWorld, type World } from '$lib/server/db/rls.testutil';
 import { GET } from './+server';
 
 // LIT-27 `/data/export` under RLS (see makeWorld): alice reads R1 (sum 100) and not her
-// admin-only Rh; bob reads R2 and RO (a record alice created but bob owns, LIT-25);
+// admin-only Rh; bob reads R2 and RO (bob created it; its ownerId alice gives her nothing);
 // dora reads R2 through a grant that hides amounts.
 
 let w: World;
@@ -14,7 +14,7 @@ beforeEach(async () => {
   vi.stubEnv('LIT_DB_OWNER_FALLBACK', '');
   w = await makeWorld();
   await prismaOwner.record.create({
-    data: { typeId: w.type.id, creatorId: w.alice.id, ownerId: w.bob.id, title: 'RO', sum: 7 },
+    data: { typeId: w.type.id, creatorId: w.bob.id, ownerId: w.alice.id, title: 'RO', sum: 7 },
   });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -51,7 +51,7 @@ describe('/data/export', () => {
     expect(await csvLines(res)).toEqual(['Title,Sum', 'R1,100']);
   });
 
-  it('applies the list filters: the owner sees their own record, narrowed by search', async () => {
+  it('applies the list filters: the creator sees their record, narrowed by search', async () => {
     expect(await csvLines(await exportAs(w.bob.id, `?type=${w.type.id}&format=csv`))).toHaveLength(
       3,
     );

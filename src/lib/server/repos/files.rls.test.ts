@@ -170,14 +170,14 @@ describe('who sees a parented file', () => {
     expect(await gatewaySees(w.bob.id, w.r2.id)).toBe(true);
   });
 
-  it('owner rule: a file of an owned record is the owner’s alone, admin included', async () => {
+  it('an ownerId on the parent changes nothing: its readers keep the file, the owner gets none', async () => {
     const f = await attach(w.alice.id, w.r1.id);
     await prismaOwner.record.update({ where: { id: w.r1.id }, data: { ownerId: w.bob.id } });
-    expect(await names(w.bob.id, w.r1.id)).toHaveLength(1);
     for (const uid of [w.alice.id, w.admin.id]) {
-      await expect(runAs(uid, () => getFile(f.id))).rejects.toBeInstanceOf(FileNotFoundError);
-      await expect(names(uid, w.r1.id)).rejects.toBeInstanceOf(FileNotFoundError);
+      expect((await runAs(uid, () => getFile(f.id))).id).toBe(f.id);
+      expect(await names(uid, w.r1.id)).toHaveLength(1);
     }
+    await expect(runAs(w.bob.id, () => getFile(f.id))).rejects.toBeInstanceOf(FileNotFoundError);
   });
 
   it('a hidden parent hides its files from non-admins', async () => {

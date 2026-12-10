@@ -139,14 +139,14 @@ describe('visibility (existing creator/grant rules)', () => {
     expect(await names(w.alice.id)).toEqual(['Shared']);
   });
 
-  it('the owner rule applies unchanged: an owned saved filter is its owner’s alone', async () => {
+  it('ownerId changes nothing: an owned saved filter stays visible as before', async () => {
     const f = await save(w.alice.id);
+    const before = [await names(w.alice.id), await names(w.bob.id), await names(w.admin.id)];
+    expect(before[0]).toEqual(['Mine']);
     await prismaOwner.record.update({ where: { id: f.id }, data: { ownerId: w.bob.id } });
-    expect(await names(w.bob.id)).toEqual(['Mine']);
-    expect(await names(w.alice.id)).toEqual([]);
-    expect(await names(w.admin.id)).toEqual([]);
-    await runAs(w.bob.id, () => updateSavedFilter(f.id, { name: 'Bobs' }));
-    expect(await names(w.bob.id)).toEqual(['Bobs']);
+    expect([await names(w.alice.id), await names(w.bob.id), await names(w.admin.id)]).toEqual(
+      before,
+    );
   });
 });
 

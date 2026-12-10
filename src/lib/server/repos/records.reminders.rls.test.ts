@@ -34,10 +34,11 @@ beforeEach(async () => {
       status: 'INACTIVE',
     }),
     sy: await mk({ typeId: sys.id, title: 'SY', assigneeId: w.dora.id, start: d('2024-01-01') }),
+    // bob's, unassigned; its ownerId alice is a plain field and gives her nothing
     so: await mk({
       title: 'SO',
-      assigneeId: w.dora.id,
-      ownerId: w.bob.id,
+      creatorId: w.bob.id,
+      ownerId: w.alice.id,
       start: d('2023-01-01'),
     }),
   };
@@ -45,7 +46,7 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('listReminders', () => {
-  it('gives All first, then the earliest pending reminder per assignee; inactive, system and owned records never count', async () => {
+  it('gives All first, then the earliest pending reminder per assignee; inactive, system and unreadable records never count', async () => {
     const out = await runAs(w.alice.id, () => listReminders());
     expect(out).toEqual([
       { assigneeId: null, start: d('2026-01-01'), count: 4 },
@@ -54,10 +55,9 @@ describe('listReminders', () => {
     ]);
   });
 
-  it('the owner also reads the owned record (alice does not); his own assignment still counts', async () => {
+  it('the creator reads their record (its ownerId alice does not); their own assignment still counts', async () => {
     expect(await runAs(w.bob.id, () => listReminders())).toEqual([
       { assigneeId: null, start: d('2023-01-01'), count: 2 },
-      { assigneeId: w.dora.id, start: d('2023-01-01'), count: 1 },
       { assigneeId: w.bob.id, start: d('2026-02-01'), count: 1 },
     ]);
   });
