@@ -4,6 +4,7 @@
  * target's natural keys, and writes nothing.
  */
 import { parseItcrmDate } from './dates';
+import { filterSpec } from './mapping';
 import type { ItcrmData, ItcrmSource } from './source';
 
 export interface TargetSnapshot {
@@ -54,8 +55,20 @@ export interface OwnerOnly {
   records: number;
 }
 
+/** The source rows a real import writes (everything the plan does not skip). */
+export interface ImportedIds {
+  /** itcrm user id -> lower-case username. */
+  users: Map<number, string>;
+  types: Set<number>;
+  orders: Set<number>;
+  /** itcrm Data id -> its mapped status. */
+  data: Map<number, MappedStatus>;
+  filters: Set<number>;
+}
+
 export interface ImportPlan {
   tables: TablePlan[];
+  imported: ImportedIds;
   anomalies: Anomaly[];
   /** IDPerson -> ownerId: records that become visible to that person alone, per person. */
   ownerOnly: OwnerOnly[];
@@ -82,9 +95,10 @@ export function plainStatus(s: number): MappedStatus | null {
   return null;
 }
 
+/** Data: 1 -> ACTIVE; 0 (hidden in itcrm) and -1 -> INACTIVE (owner decision); 10 -> template. */
 export function dataStatus(s: number): MappedStatus | null {
   if (s === 1) return 'ACTIVE';
-  if (s === -1) return 'INACTIVE';
+  if (s === 0 || s === -1) return 'INACTIVE';
   if (s === 10) return 'TEMPLATE';
   return null;
 }
@@ -238,6 +252,7 @@ export function planImport(
 
   // Orders -> projects, matched on code.
   const orderIds = new Set(src.orders.map((o) => o.id));
+  const importedOrders = new Set<number>();
   let oCreate = 0;
   let oUpdate = 0;
   for (const o of src.orders) {
@@ -254,6 +269,7 @@ export function planImport(
       add('Orders', o.id, 'unmapped-status', `Status ${o.status} has no mapping; project skipped`);
       continue;
     }
+    importedOrders.add(o.id);
     if (target.projectCodes.has(code)) oUpdate++;
     else oCreate++;
   }
@@ -263,6 +279,7 @@ export function planImport(
   const dataIds = new Set(src.data.map((d) => d.id));
   const deadColumns = { Hidden: 0, AdminEdit: 0, Noma: 0, Color: 0 };
   const owners = new Map<number, number>();
+  const importedData = new Map<number, MappedStatus>();
   let dCreate = 0;
   let dUpdate = 0;
   let templates = 0;
@@ -318,6 +335,7 @@ export function planImport(
       add('Data', d.id, 'unmapped-status', `Status ${d.status} has no mapping; record skipped`);
       continue;
     }
+    importedData.set(d.id, status);
     if (status === 'TEMPLATE') templates++;
     if (d.personId !== 0 && userIds.has(d.personId))
       owners.set(d.personId, (owners.get(d.personId) ?? 0) + 1);
@@ -330,6 +348,7 @@ export function planImport(
   });
 
   // Filters -> saved-filter records, matched on their itcrm reference.
+  const importedFilters = new Set<number>();
   let fCreate = 0;
   let fUpdate = 0;
   for (const f of src.filters) {
@@ -360,6 +379,8 @@ export function planImport(
       add('Filters', f.id, 'unmapped-status', `Status ${f.status} has no mapping; filter skipped`);
       continue;
     }
+    for (const issue of filterSpec(f).issues) add('Filters', f.id, 'unstorable-value', issue);
+    importedFilters.add(f.id);
     if (target.references.has(itcrmRef('Filters', f.id))) fUpdate++;
     else fCreate++;
   }
@@ -396,6 +417,13 @@ export function planImport(
 
   return {
     tables,
+    imported: {
+      users: importedUsers,
+      types: importedTypes,
+      orders: importedOrders,
+      data: importedData,
+      filters: importedFilters,
+    },
     anomalies,
     ownerOnly,
     templates,

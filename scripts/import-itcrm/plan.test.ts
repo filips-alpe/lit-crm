@@ -1,92 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptySnapshot, parseIdList, planImport, type Anomaly } from './plan';
-import type { ItcrmData, ItcrmFilter, ItcrmSource, ItcrmUser } from './source';
-
-const user = (id: number, login: string, over: Partial<ItcrmUser> = {}): ItcrmUser => ({
-  id,
-  login,
-  name: login,
-  color: '#000000',
-  phone: '',
-  addDate: '2023-01-01 00:00:00',
-  status: 1,
-  ...over,
-});
-
-const data = (id: number, over: Partial<ItcrmData> = {}): ItcrmData => ({
-  id,
-  idDoc: '',
-  userId: 1,
-  orderId: 1,
-  textOrder: '',
-  typeId: 1,
-  textType: '',
-  sum: 0,
-  hours: 0,
-  placeTaken: '',
-  placeDone: '',
-  personId: 0,
-  note: '',
-  date: '0000-00-00 00:00:00',
-  bookNote: '',
-  totalPrice: 0,
-  priceNote: '',
-  addDate: '2024-01-01 10:00:00',
-  remindDate: '0000-00-00 00:00:00',
-  remindDateEnd: '2000-00-00 00:00:00',
-  remindTo: 0,
-  status: 1,
-  allDay: 0,
-  changes: '',
-  noteText: '',
-  dead: { Hidden: 0, AdminEdit: 0, Noma: 0, Color: '' },
-  ...over,
-});
-
-const filter = (id: number, over: Partial<ItcrmFilter> = {}): ItcrmFilter => ({
-  id,
-  name: `F${id}`,
-  date: 0,
-  dateType: 0,
-  personIds: '0',
-  operatorIds: '0',
-  orderIds: '0',
-  typeIds: '0',
-  textOrder: '',
-  textType: '',
-  note: '',
-  bookNote: '',
-  placeTaken: '',
-  placeDone: '',
-  addDate: '2024-01-01 00:00:00',
-  status: 1,
-  search: '',
-  ...over,
-});
-
-const base = (over: Partial<ItcrmSource> = {}): ItcrmSource => ({
-  users: [user(1, 'Admin')],
-  types: [{ id: 1, code: 'WORK', description: '', addDate: '2023-01-01', status: 1 }],
-  orders: [
-    {
-      id: 1,
-      userId: 1,
-      code: 'P1',
-      description: '',
-      color: '#123456',
-      addDate: '2023-01-01',
-      status: 1,
-      changes: '',
-    },
-  ],
-  data: [],
-  filters: [],
-  dataAuditing: [],
-  photoTagger: [],
-  skippedTables: [],
-  missingTables: [],
-  ...over,
-});
+import { base, data, filter, user } from './testSource';
 
 const kinds = (as: Anomaly[]) => as.map((a) => `${a.table}#${a.id ?? '-'} ${a.kind}`);
 
@@ -146,7 +60,7 @@ describe('planImport anomalies', () => {
         data: [
           data(1, { userId: 9, orderId: 9, remindTo: 8, personId: 7 }),
           data(2, { date: '2024-02-30 10:00:00', remindDate: 'soon' }),
-          data(3, { status: 0 }),
+          data(3, { status: 4 }),
           data(4, { typeId: 0 }),
           data(5, { typeId: 42 }),
           data(6, {
@@ -198,14 +112,16 @@ describe('planImport anomalies', () => {
           data(2, { personId: 2 }),
           data(3, { personId: 1 }),
           data(4, { personId: 2, status: 0 }),
+          data(5, { personId: 2, status: 7 }),
         ],
       }),
       emptySnapshot(),
       { admin: 'admin' },
     );
+    // Status 0 imports as INACTIVE (it counts); an unmapped status is skipped (it does not).
     expect(plan.ownerOnly).toEqual([
       { personId: 1, login: 'admin', records: 1 },
-      { personId: 2, login: 'bob', records: 2 },
+      { personId: 2, login: 'bob', records: 3 },
     ]);
   });
 
@@ -226,10 +142,15 @@ describe('planImport anomalies', () => {
       'Filters#1 dangling-id',
       'Filters#1 unstorable-value',
       'Filters#1 dangling-id',
+      'Filters#1 unstorable-value',
       'Filters#2 empty-required',
       'Filters#3 unmapped-status',
       'data_auditing#1 dangling-id',
     ]);
+    expect(
+      plan.anomalies.some((a) => a.table === 'Filters' && a.detail.startsWith('IDPerson has no')),
+    ).toBe(true);
+    expect([...plan.imported.filters]).toEqual([1]);
     expect(plan.tables.find((t) => t.table === 'Filters')).toMatchObject({
       read: 3,
       create: 1,

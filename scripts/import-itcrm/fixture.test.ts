@@ -59,25 +59,22 @@ describe.skipIf(!present)('itcrm dev fixture dry run', () => {
       skipped: 0,
     });
     expect(table('Orders')).toMatchObject({ read: 8, create: 8, skipped: 0 });
-    const unmapped = source.data.filter((d) => ![1, -1, 10].includes(d.status)).length;
-    expect(table('Data')).toMatchObject({ read: 18, create: 18 - unmapped, skipped: unmapped });
+    expect(table('Data')).toMatchObject({ read: 18, create: 18, skipped: 0 });
     expect(table('Filters')).toMatchObject({
       read: source.filters.length,
       create: source.filters.length,
     });
   });
 
-  it('reports the fixture Data rows whose status has no mapping (Status 0)', () => {
-    const unmapped = plan.anomalies.filter(
-      (a) => a.table === 'Data' && a.kind === 'unmapped-status',
-    );
-    const zero = source.data.filter((d) => d.status === 0).map((d) => d.id);
-    expect(unmapped.map((a) => a.id)).toEqual(zero);
-    expect(unmapped[0].detail).toMatch(/Status 0 has no mapping/);
+  it('maps the fixture Data rows with Status 0 (hidden in itcrm) instead of skipping them', () => {
+    expect(source.data.filter((d) => d.status === 0).length).toBeGreaterThan(0);
+    expect(plan.anomalies.filter((a) => a.kind === 'unmapped-status')).toEqual([]);
   });
 
   it('reports owner-only records per person', () => {
-    const imported = source.data.filter((d) => [1, -1, 10].includes(d.status) && d.personId !== 0);
+    const imported = source.data.filter(
+      (d) => [1, 0, -1, 10].includes(d.status) && d.personId !== 0,
+    );
     expect(plan.ownerOnly.reduce((n, o) => n + o.records, 0)).toBe(imported.length);
     for (const o of plan.ownerOnly) {
       expect(o.login).toBe(source.users.find((u) => u.id === o.personId)?.login.toLowerCase());
@@ -119,7 +116,6 @@ describe.skipIf(!present)('itcrm dev fixture dry run', () => {
     const text = formatPlan(plan, { kind: 'sqlite', path: 'itcrm.sqlite' });
     expect(text).toMatch(/nothing was written/);
     expect(text).toMatch(/^Users\s+6\s+6\s+0\s+0$/m);
-    expect(text).toMatch(/\[unmapped-status\] Data #\d+: Status 0 has no mapping/);
     expect(text).toMatch(/owner-only/);
   });
 });

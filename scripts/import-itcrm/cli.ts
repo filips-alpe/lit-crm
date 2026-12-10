@@ -2,10 +2,17 @@
  * `bun run import:itcrm <sqlite file | mysqldump> --db <postgres url> [--admin <login>]
  *   [--files <dir>] [--dry-run] [--i-mean-it]`
  *
- * LIT-35. This step ships the readers and the dry run; a real import refuses until the
- * entity, history and file steps land.
+ * LIT-35. `--dry-run` plans only. A real run (which needs `--admin`) imports users, types,
+ * projects, records (templates included) and saved filters, one transaction per table; the
+ * history and file steps (20, 21) are not built yet.
  */
 import { existsSync } from 'node:fs';
+import {
+  ImportFailedError,
+  ImportRefusedError,
+  importEntities,
+  type TableResult,
+} from './importEntities';
 import { planImport } from './plan';
 import { openSource, SourceError, type ItcrmReader } from './reader';
 import { formatPlan } from './report';
@@ -60,6 +67,16 @@ export function parseArgs(argv: string[]): CliArgs | { error: string } {
   return args;
 }
 
+export function formatResults(results: TableResult[]): string {
+  return [
+    'Imported:',
+    ...results.map(
+      (r) =>
+        `  ${r.table.padEnd(8)} created ${r.created}, updated ${r.updated}, skipped ${r.skipped}`,
+    ),
+  ].join('\n');
+}
+
 export async function main(argv: string[], env: { DATABASE_URL?: string }): Promise<number> {
   const parsed = parseArgs(argv);
   if ('error' in parsed) {
@@ -87,10 +104,8 @@ export async function main(argv: string[], env: { DATABASE_URL?: string }): Prom
     console.error(`--files directory not found: ${parsed.files}`);
     return 2;
   }
-  if (!parsed.dryRun) {
-    console.error(
-      'A real import is not available yet (LIT-35 entity, history and file steps); use --dry-run.',
-    );
+  if (!parsed.dryRun && !parsed.admin) {
+    console.error(`refused: a real import needs --admin <login>\n${USAGE}`);
     return 2;
   }
 
@@ -110,8 +125,21 @@ export async function main(argv: string[], env: { DATABASE_URL?: string }): Prom
     const snapshot = await readTargetSnapshot(db);
     const plan = planImport(source, snapshot, { admin: parsed.admin });
     console.log(formatPlan(plan, { kind: reader.kind, path: parsed.source }));
+    if (parsed.dryRun) return 0;
+    const results = await importEntities(db, source, plan, { admin: parsed.admin as string });
+    console.log(formatResults(results));
+    console.log('History and files are not imported yet (LIT-35 steps 20 and 21).');
     return 0;
   } catch (e) {
+    if (e instanceof ImportFailedError) {
+      console.error(e.message);
+      if (e.done.length) console.error(`Already committed:\n${formatResults(e.done)}`);
+      return 1;
+    }
+    if (e instanceof ImportRefusedError) {
+      console.error(e.message);
+      return 2;
+    }
     if (e instanceof SourceError) {
       console.error(e.message);
       return 2;

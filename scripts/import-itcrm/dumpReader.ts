@@ -181,7 +181,7 @@ function insertRows(
     /^(INSERT(\s+(LOW_PRIORITY|DELAYED|HIGH_PRIORITY))?(\s+IGNORE)?|REPLACE)\s+(INTO\s+)?/i.exec(
       stmt,
     );
-  const cur = new Cursor(stmt, 'INSERT');
+  const cur: Cursor = new Cursor(stmt, 'INSERT');
   cur.i = head?.[0].length ?? 0;
   const table = cur.ident();
   let columns: string[] | undefined;
