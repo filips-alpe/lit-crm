@@ -4,7 +4,7 @@ title: 'Attachments: a file field kind with storage backend, upload, download an
 status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
-updated_date: '2026-12-10 18:20'
+updated_date: '2026-12-10 18:38'
 labels:
   - itcrm
   - files
@@ -55,4 +55,6 @@ Deviation (BATON owner decisions 2026-12-10, supersedes "custom-field storage" i
 UI (BATON step 14): the attachments panel `RecordFiles.svelte` renders in place of a `file` field (`FileInput`) on the record page and modal: list with thumbnails and download links, multi-file upload (limits pre-checked in the page, refusals shown in the page), trash/restore with the version guard, trashed files under a Trash disclosure; read-only viewers get links only; a new record asks to be saved first. Deviation on AC #6: the parent history entry comes from a dedicated trigger and the `lit_record_history` door (files are records, not a field value), not from a field-value change. Verified: component tests (7), `e2e/attachments.e2e.ts` (upload two, download, thumbnail, nosniff/attachment headers, bob gets 404 on file, thumb, list and delete).
 
 2026-12-10 owner decision: the LIT-25 owner rule is REVERTED. lit_record.ownerId is a plain data field with no access meaning (no owner-only visibility, no hand-off, no owner-gated redact). Queued as BATON.md Order steps 1-10; decision-1 will be superseded by decision-2 (step 9).
+
+2026-12-10 owner decision: files use their OWN permissions like any record (normal arms in lit_record_ids: admin, creator/assignee, grants, linked projects). Supersedes the LIT-31 rule that a parented file is readable/writable exactly when its parent is. Assumption (owner may overturn before BATON step 3): parent access alone grants no file access. Queued as BATON.md steps 3, 7, 8, 9, 12.
 <!-- SECTION:NOTES:END -->

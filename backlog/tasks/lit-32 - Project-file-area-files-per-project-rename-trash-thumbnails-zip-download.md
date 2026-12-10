@@ -4,7 +4,7 @@ title: 'Project file area: files per project, rename, trash, thumbnails, zip dow
 status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
-updated_date: '2026-12-10 18:20'
+updated_date: '2026-12-10 18:38'
 labels:
   - itcrm
   - files
@@ -50,4 +50,6 @@ Files tab on the project page (`?tab=files` opens it): list and grid views, proj
 Verified: svelte-check 0/0, eslint clean, unit 528, client 203 (ProjectFiles 9), server 559, e2e/project-files.e2e.ts passes, rls-oracle (generated data) 0 mismatches.
 
 2026-12-10 owner decision: the LIT-25 owner rule is REVERTED. lit_record.ownerId is a plain data field with no access meaning (no owner-only visibility, no hand-off, no owner-gated redact). Queued as BATON.md Order steps 1-10; decision-1 will be superseded by decision-2 (step 9).
+
+2026-12-10 owner decision: files use their OWN permissions like any record (normal arms in lit_record_ids: admin, creator/assignee, grants, linked projects). Supersedes the LIT-31 rule that a parented file is readable/writable exactly when its parent is. Assumption (owner may overturn before BATON step 3): parent access alone grants no file access. Queued as BATON.md steps 3, 7, 8, 9, 12.
 <!-- SECTION:NOTES:END -->
