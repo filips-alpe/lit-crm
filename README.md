@@ -259,6 +259,17 @@ Uploaded files are records of the built-in system `file` type (LIT-31); their by
   - **Deployment limit:** the upload goes through the app, and Vercel functions (adapter-vercel) cap a request body at about 4.5 MB, below the 20 MB per-file cap (`MAX_FILE_BYTES`). Larger uploads need a self-hosted server, or a direct-to-bucket presigned upload (not built).
 - **Tests** never use a live bucket: the S3 backend is tested against a client whose `send` is mocked (presigning is local), the local backend on a temp dir.
 
+## itcrm import (LIT-35)
+
+`bun run import:itcrm <sqlite file | mysqldump file> --db <postgres url> [--admin <login>] [--files <dir>] [--dry-run] [--i-mean-it]` (code in `scripts/import-itcrm/`) loads an itcrm database into lit-crm on the owner connection given by `--db`.
+
+- **Sources** go through one reader interface: an SQLite file (detected by its header, read with `node:sqlite`, read-only) or a MariaDB `mysqldump` text file. A live MariaDB URL is refused: dump it first.
+- **Safe target**: `--db` is required and never defaults to `DATABASE_URL`; it is refused when its host is not local (loopback or a unix socket) or when it is the same database as `DATABASE_URL`. `--i-mean-it` overrides those two refusals.
+- **`--dry-run`** reads the source and the target's natural keys (usernames, type and project codes, `itcrm:<Table>:<id>` references) and writes nothing. It prints per table how many rows were read and would be created, updated or skipped, the skipped tables and dead Data columns, how many records become visible to one person alone (IDPerson -> `ownerId`) per person, and every anomaly: dangling ids, logins that differ only by case, empty required fields, unparsable dates, unmapped statuses, and values that cannot be stored.
+- Dates are Europe/Riga wall-clock times converted to UTC; `0000-00-00...` and `2000-00-00...` mean no date.
+- The real import (entities, history, files and the verification report) is not built yet; without `--dry-run` the command refuses.
+- Never run it on real itcrm data in development: tests use the itcrm dev fixture (`docker/schema.sql` + `seed.sql`) loaded into a temp SQLite file, and synthetic dumps.
+
 ## Translations
 
 Message keys are `humanId()` values from `@inlang/sdk`. Add each key to every file in `messages/`, then use it as `m.<id>()`:

@@ -14,6 +14,7 @@
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "ext": "bun scripts/ext.ts",
+    "import:itcrm": "bun scripts/import-itcrm/index.ts",
     "test:unit": "vitest",
     "test": "npm run test:unit -- --run && npm run test:e2e",
     "test:e2e": "playwright install chromium && playwright test",

@@ -1,7 +1,7 @@
 ---
 id: LIT-35
 title: 'itcrm data import: MariaDB/SQLite itcrm database to typed records'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-20 15:53'
 updated_date: '2026-11-20 15:54'
@@ -72,4 +72,5 @@ Identity: itcrm integer ids are kept as alternate ids on records (`references`, 
 Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there, ids collide with main's LIT-7..LIT-16) holds one-paragraph itcrm-as-extension tickets; its LIT-9 (SQLite/MariaDB importer; it plans a script rather than core code and idempotent row-count reporting, both kept here) and LIT-7 (itcrm to lit-crm mapping doc: the mapping lives in this ticket's description and the gap analysis) covers the same ground. If that branch is revived, renumber its tickets and fold them into this one. This ticket takes the 'type capability' route (core capability, no itcrm-specific extension).
 
 LIT-25 (2026-12-09): `lit_record.ownerId` makes a record visible to its owner alone (no admin, creator, assignee, grantee or gateway access; history and project links hidden too). Mapping IDPerson to `ownerId` would therefore hide every imported record that has a person from everyone but that person. Do not map IDPerson to `ownerId` unless the owner confirms that mapping; otherwise keep it as a person field (the `person` mapping above).
+Step 18 (2026-12-10, readers + dry run, `scripts/import-itcrm/`): deviations and choices. SQLite is read with `node:sqlite` (works under Bun and Node, so vitest can test it), not `bun:sqlite`. A live MariaDB URL is refused (no new driver); use a mysqldump, read by a small parser (`dumpReader.ts`). `--i-mean-it` overrides both target refusals (non-local host, same database as DATABASE_URL). A real run refuses until steps 19-21 land. Status mapping assumed for Types/Orders/Filters: 1 -> ACTIVE, 0 and -1 -> INACTIVE (itcrm lists only Status 1). Data Status 0 (3 rows in the dev fixture) has no mapping: the dry run reports it and skips those rows pending an owner decision. Case-duplicate logins: the lowest ID keeps the username, the others are reported and skipped (not merged). `NoteText` (a Data column the mapping does not name) is reported as a value that cannot be stored when non-empty. itcrm's `Error` table is skipped as an error log.
 <!-- SECTION:NOTES:END -->
