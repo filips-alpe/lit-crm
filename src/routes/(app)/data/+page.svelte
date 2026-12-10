@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { page } from '$app/state';
-  import { goto, preloadData, pushState } from '$app/navigation';
+  import { goto, invalidateAll, preloadData, pushState } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { ActionData, PageData } from './$types';
   import RecordRow from '$lib/components/RecordRow.svelte';
@@ -13,6 +13,7 @@
   import RecordListTable from './RecordListTable.svelte';
   import SavedFilterBar from './SavedFilterBar.svelte';
   import ExportMenu from './ExportMenu.svelte';
+  import SelectionBar from './SelectionBar.svelte';
   import Modal from './Modal.svelte';
   import ReminderStrip from '$lib/components/ReminderStrip.svelte';
   import { isReminderSelected, reminderSearch } from '$lib/records/reminders';
@@ -20,6 +21,12 @@
   import * as m from '$lib/paraglide/messages.js';
   import { formatDate } from '$lib/utils/formatDate';
   import { PAGE_SIZES, recordListParams } from '$lib/records/listQuery';
+  import {
+    selectionKey,
+    toggleAll,
+    toggleId,
+    type ResolvedSelection,
+  } from '$lib/records/selection';
 
   let { data, form }: { data: PageData; form?: ActionData } = $props();
 
@@ -57,12 +64,89 @@
     openRecord(id);
   }
 
-  // Accessible name for a row's open link: what the record is, not just "Open record".
-  function openLabel(row: Row) {
-    const what = [row.type.code, row.title ?? row.note ?? formatDate(row.createdAt)]
+  // What a record is, for the accessible names of its controls.
+  function rowName(row: Row) {
+    return [row.type.code, row.title ?? row.note ?? formatDate(row.createdAt)]
       .filter(Boolean)
       .join(' · ');
-    return m.basic_mean_mongoose_pinch({ name: what });
+  }
+
+  // Accessible name for a row's open link: what the record is, not just "Open record".
+  function openLabel(row: Row) {
+    return m.basic_mean_mongoose_pinch({ name: rowName(row) });
+  }
+  const selectLabel = (row: Row) => m.gaudy_dizzy_marten_imagine({ name: rowName(row) });
+
+  // Bulk selection (LIT-26): ids only, kept client-side. It outlives infinite scroll (it is not
+  // tied to the loaded rows) and is cleared when the list query changes.
+  let selected = $state<ReadonlySet<string>>(new Set());
+  let resolved = $state<ResolvedSelection | null>(null);
+  let resolving = $state(false);
+  let resolveFailed = $state(false);
+  let resolveEpoch = 0;
+  const selectedIds = $derived([...selected]);
+  const queryKey = $derived(selectionKey(page.url.searchParams));
+  let selectionQueryKey = '';
+
+  function clearSelection() {
+    resolveEpoch += 1;
+    selected = new Set();
+    resolved = null;
+    resolving = false;
+    resolveFailed = false;
+  }
+
+  $effect(() => {
+    if (queryKey !== selectionQueryKey) {
+      selectionQueryKey = queryKey;
+      untrack(clearSelection);
+    }
+  });
+
+  function toggleRow(id: string) {
+    selected = toggleId(selected, id);
+    resolved = null;
+  }
+
+  function toggleLoaded() {
+    selected = toggleAll(
+      selected,
+      rows.map((r) => r.id),
+    );
+    resolved = null;
+  }
+
+  async function selectAllMatching() {
+    const mine = ++resolveEpoch;
+    resolving = true;
+    resolveFailed = false;
+    try {
+      const res = await fetch(`/data/select?${page.url.searchParams}`);
+      if (mine !== resolveEpoch) return;
+      if (res.status === 401) {
+        await goto(resolve('/login'));
+        return;
+      }
+      if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) {
+        resolveFailed = true;
+        return;
+      }
+      const j = (await res.json()) as ResolvedSelection;
+      if (mine !== resolveEpoch) return;
+      resolved = j;
+      selected = new Set(j.ids);
+    } catch {
+      if (mine === resolveEpoch) resolveFailed = true;
+    } finally {
+      if (mine === resolveEpoch) resolving = false;
+    }
+  }
+
+  // A bulk action changed records: reload the list data (the keyed effect below refreshes the
+  // loaded rows) and, when asked, drop the selection.
+  async function bulkChanged(options?: { clearSelection?: boolean }) {
+    if (options?.clearSelection) clearSelection();
+    await invalidateAll();
   }
 
   function buildHref(overrides: Record<string, string | number | boolean | null>) {
@@ -213,6 +297,13 @@
     data-deleted={row.status !== 'ACTIVE' ? '' : undefined}
     onclick={(e) => openFromRow(e, row.id)}
   >
+    <input
+      type="checkbox"
+      class="absolute top-1.5 left-1.5 z-10"
+      checked={selected.has(row.id)}
+      aria-label={selectLabel(row)}
+      onchange={() => toggleRow(row.id)}
+    />
     {#if data.view === 'grid'}
       <RecordCard {row} type={row.type} />
     {:else}
@@ -361,6 +452,17 @@
     </div>
   </div>
 
+  <SelectionBar
+    ids={selectedIds}
+    total={data.total}
+    search={page.url.searchParams.toString()}
+    {resolved}
+    {resolving}
+    failed={resolveFailed}
+    onselectall={selectAllMatching}
+    onclear={clearSelection}
+    onchanged={bulkChanged}
+  />
   {#if rowError}
     <p
       role="alert"
@@ -377,6 +479,10 @@
       hrefFor={(id) => resolve('/(app)/data/[id]', { id }) + page.url.search}
       onopen={openLink}
       {openLabel}
+      {selected}
+      ontoggle={toggleRow}
+      ontoggleall={toggleLoaded}
+      {selectLabel}
     >
       {#snippet actions(row)}
         <RowStatusAction {row} name={openLabel(row)} ondone={rowStatusDone} />
@@ -399,7 +505,7 @@
   {:else}
     <div class="divide-y divide-stone-200 rounded border border-stone-200 bg-white">
       {#each rows as row (row.id)}
-        {@render openable(row, 'hover:bg-stone-50')}
+        {@render openable(row, 'pl-7 hover:bg-stone-50')}
       {:else}
         <div class="px-2 py-6 text-center text-sm text-stone-400">{m.long_red_puma_agree()}</div>
       {/each}

@@ -77,13 +77,28 @@ export interface RecordActionProps {
   type: { code: string; color: string; iconSeed: string | null; rendererId?: string | null };
 }
 
+/** What a `bulk` action receives: the records ticked on `/data` (LIT-26). */
+export interface BulkActionProps {
+  /** Always `bulk`. */
+  placement: string;
+  /** The selected record ids, in list order where known. At most 1 000 ("select all" is capped). */
+  ids: string[];
+  /** The list's query string (no leading `?`) the selection was made under. */
+  search: string;
+  /** Call after the action changed records, so the list reloads; keeps or clears the selection. */
+  onchanged?: (options?: { clearSelection?: boolean }) => void;
+}
+
 /** An action an extension adds to a record, rendered wherever its `placement` is shown. */
 export interface RecordAction {
   /** Unique across the app. */
   id: string;
-  /** `detail` is rendered by the core record view; extensions may render their own placements. */
+  /**
+   * `detail` is rendered by the core record view, `bulk` by the selection bar on `/data`
+   * (the component then receives {@link BulkActionProps}); extensions may render their own placements.
+   */
   placement: string;
   /** Ascending within a placement (default 0), then by id. */
   order?: number;
-  component: Component<RecordActionProps>;
+  component: Component<RecordActionProps> | Component<BulkActionProps>;
 }

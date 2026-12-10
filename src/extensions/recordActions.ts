@@ -1,4 +1,5 @@
-import type { RecordAction } from '$lib/extensions/types';
+import type { Component } from 'svelte';
+import type { BulkActionProps, RecordAction, RecordActionProps } from '$lib/extensions/types';
 import { actionsForPlacement, collectRecordActions } from './collect';
 
 /**
@@ -12,3 +13,29 @@ export const extensionRecordActions: RecordAction[] = collectRecordActions(
 /** The actions registered for one placement, e.g. `actionsFor('detail')`. */
 export const actionsFor = (placement: string): RecordAction[] =>
   actionsForPlacement(extensionRecordActions, placement);
+
+/** A `detail` action with its component narrowed to the props that placement passes. */
+export interface DetailAction {
+  id: string;
+  component: Component<RecordActionProps>;
+}
+
+/** A `bulk` action with its component narrowed to the props that placement passes. */
+export interface BulkAction {
+  id: string;
+  component: Component<BulkActionProps>;
+}
+
+/** The `detail` placement: components receive {@link RecordActionProps}. */
+export const detailActions = (): DetailAction[] =>
+  actionsFor('detail').map((a) => ({
+    id: a.id,
+    component: a.component as Component<RecordActionProps>,
+  }));
+
+/** The `bulk` placement (LIT-26 selection bar): components receive {@link BulkActionProps}. */
+export const bulkActions = (): BulkAction[] =>
+  actionsFor('bulk').map((a) => ({
+    id: a.id,
+    component: a.component as Component<BulkActionProps>,
+  }));

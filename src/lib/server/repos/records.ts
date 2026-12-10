@@ -250,6 +250,22 @@ export async function listRecordTypeIds(options: ListRecordsOptions = {}): Promi
   return rows.map((r) => r.typeId);
 }
 
+/** The ids of the first `cap` records `options` matches, in list order, and how many match in
+ *  all (LIT-26 "select all N matching"). Read through the scoped client: RLS and the owner
+ *  rule decide which records exist for the acting user, exactly as in the list. */
+export async function listRecordIds(
+  options: ListRecordsOptions,
+  cap: number,
+): Promise<{ ids: string[]; total: number }> {
+  const where = await buildRecordWhere(options);
+  const orderBy = recordOrderBy(options.sortBy ?? 'createdAt', options.sortDir ?? 'desc');
+  const [rows, total] = await Promise.all([
+    prisma.record.findMany({ where, orderBy, take: cap, select: { id: true } }),
+    prisma.record.count({ where }),
+  ]);
+  return { ids: rows.map((r) => r.id), total };
+}
+
 /** Every record `options` matches, in list order, read in keyset pages of `batchSize`
  *  through the scoped client (RLS and the owner rule apply as in the list), amounts
  *  merged through the amounts door. Yields one page at a time: nothing holds the whole

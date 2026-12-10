@@ -458,5 +458,14 @@
   "upper_sour_liger_enchant": "Excel (.xlsx)",
   "zesty_last_larva_cheer": "Export is limited to {cap} records; this list has {count}. Narrow the filters to export it.",
   "front_dry_fireant_hack": "amounts withheld for {masked} records",
-  "main_civil_opossum_wish": "Unknown export format"
+  "main_civil_opossum_wish": "Unknown export format",
+  "gaudy_dizzy_marten_imagine": "Select {name}",
+  "male_fun_scallop_express": "Select all loaded records",
+  "front_elegant_butterfly_skip": "{count} selected",
+  "mushy_odd_tuna_pull": "Select all {total} matching",
+  "quick_icy_wallaby_quiz": "Selection is capped at {cap}: {count} of {total} matching records are selected.",
+  "dizzy_helpful_cougar_hug": "Clear selection",
+  "mean_arable_scallop_chop": "Bulk actions",
+  "dizzy_day_poodle_strive": "Could not select all matching records. Try again.",
+  "cute_patient_robin_surge": "Selecting…"
 }

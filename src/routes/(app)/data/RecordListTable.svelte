@@ -31,6 +31,10 @@
     onopen,
     openLabel,
     actions,
+    selected,
+    ontoggle,
+    ontoggleall,
+    selectLabel,
   }: {
     rows: T[];
     sortBy: SortBy;
@@ -39,7 +43,18 @@
     openLabel: (row: T) => string;
     /** Per-row controls (LIT-23 Deactivate/Restore) in a last column. */
     actions?: Snippet<[T]>;
+    /** Row selection (LIT-26): when given, a checkbox column is shown. */
+    selected?: ReadonlySet<string>;
+    ontoggle?: (id: string) => void;
+    /** Header checkbox: select (or unselect) every loaded row. */
+    ontoggleall?: () => void;
+    /** Accessible name of a row's checkbox. */
+    selectLabel?: (row: T) => string;
   } = $props();
+
+  const allSelected = $derived(
+    !!selected && rows.length > 0 && rows.every((r) => selected.has(r.id)),
+  );
 
   const columns = $derived(tableColumns(distinctTypes(rows).map((t) => t.layout)));
 </script>
@@ -48,6 +63,16 @@
   <table class="w-full text-left text-xs" data-testid="record-list-table">
     <thead class="bg-stone-50 text-stone-500">
       <tr>
+        {#if selected}
+          <th scope="col" class="w-6 px-2 py-1">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              aria-label={m.male_fun_scallop_express()}
+              onchange={() => ontoggleall?.()}
+            />
+          </th>
+        {/if}
         <th scope="col" class="px-2 py-1 font-medium">{m.many_such_lionfish_enrich()}</th>
         <th scope="col" class="px-2 py-1 font-medium whitespace-nowrap">
           {sortBy === 'date' ? m.noisy_gaudy_firefox_nail() : m.these_patient_hornet_compose()}
@@ -71,6 +96,16 @@
           class={['hover:bg-stone-50', row.status !== 'ACTIVE' && 'opacity-60 grayscale']}
           data-deleted={row.status !== 'ACTIVE' ? '' : undefined}
         >
+          {#if selected}
+            <td class="w-6 px-2 py-1">
+              <input
+                type="checkbox"
+                checked={selected.has(row.id)}
+                aria-label={selectLabel?.(row)}
+                onchange={() => ontoggle?.(row.id)}
+              />
+            </td>
+          {/if}
           <td class="px-2 py-1">
             <!-- href is resolve()-built by the page; a plain click opens the modal -->
             <!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -113,7 +148,7 @@
       {:else}
         <tr>
           <td
-            colspan={columns.length + (actions ? 5 : 4)}
+            colspan={columns.length + 4 + (actions ? 1 : 0) + (selected ? 1 : 0)}
             class="px-2 py-6 text-center text-sm text-stone-400"
           >
             {m.long_red_puma_agree()}
