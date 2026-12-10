@@ -506,5 +506,20 @@
   "trick_legal_jaguar_scold": "{actor} deleted the file {name} permanently",
   "sunny_good_marlin_hack": "{actor} renamed a file to {name}",
   "grand_maroon_jellyfish_cry": "Files",
-  "aware_every_yak_flip": "Attachments stored as file records under this record"
+  "aware_every_yak_flip": "Attachments stored as file records under this record",
+  "icy_careful_blackbird_gulp": "Attach files",
+  "key_fluffy_ostrich_dash": "Uploading…",
+  "many_still_llama_approve": "No files yet.",
+  "heroic_clear_skate_roam": "Save the record first to attach files.",
+  "tense_left_firefox_burn": "Move to trash",
+  "few_maroon_capybara_value": "Restore",
+  "best_next_bobcat_catch": "Trash ({count})",
+  "sunny_fluffy_spider_conquer": "At most {max} files per upload.",
+  "day_next_moose_peek": "{name} is empty.",
+  "brave_least_cow_clip": "{name} is larger than {max} MB.",
+  "polite_patchy_dove_pat": "{name}: this file type is not allowed.",
+  "front_small_bulldog_zap": "The files could not be loaded.",
+  "every_curly_crab_prosper": "You may not change the files of this record.",
+  "mean_upper_antelope_sing": "This file changed meanwhile. The list has been reloaded.",
+  "mean_few_gadfly_drip": "The upload failed ({error})."
 }

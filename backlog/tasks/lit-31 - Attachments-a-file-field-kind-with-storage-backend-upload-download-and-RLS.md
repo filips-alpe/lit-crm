@@ -1,10 +1,10 @@
 ---
 id: LIT-31
 title: 'Attachments: a file field kind with storage backend, upload, download and RLS'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
-updated_date: '2026-11-20 15:56'
+updated_date: '2026-12-10 14:30'
 labels:
   - itcrm
   - files
@@ -34,13 +34,13 @@ Authorisation is the hard part: downloads must follow record visibility. Stream 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A `file` field kind (multiple files) is added to the registry, builder and layout schema; types opt in per layout
-- [ ] #2 File references live in the record's field storage (LIT-25), so RLS is the record's RLS: readable records show their files, WRITE is needed to add or remove, hidden or unreadable records leak nothing (404); the gateway role gets no blob access; the rls-oracle covers a record with files
-- [ ] #3 A storage interface with an S3-compatible/Vercel Blob backend and a local-disk backend chosen by env; keys are random, never user-supplied; documented in README and .env.example
-- [ ] #4 Upload several files at once with size and count limits and an allow-list of types; filenames are sanitised; image dimensions/thumbnail generated for images; failed uploads leave no orphans
-- [ ] #5 Download and thumbnail endpoints authorise per request and set safe headers (Content-Disposition, nosniff, no inline SVG/HTML)
-- [ ] #6 Adding or removing a file appears in the record history through the existing capture (the field value changes); purging a record removes its blobs
-- [ ] #7 Tests: storage unit tests, server tests under runAs (restricted user cannot fetch), e2e upload and download
+- [x] #1 A `file` field kind (multiple files) is added to the registry, builder and layout schema; types opt in per layout
+- [x] #2 File references live in the record's field storage (LIT-25), so RLS is the record's RLS: readable records show their files, WRITE is needed to add or remove, hidden or unreadable records leak nothing (404); the gateway role gets no blob access; the rls-oracle covers a record with files
+- [x] #3 A storage interface with an S3-compatible/Vercel Blob backend and a local-disk backend chosen by env; keys are random, never user-supplied; documented in README and .env.example
+- [x] #4 Upload several files at once with size and count limits and an allow-list of types; filenames are sanitised; image dimensions/thumbnail generated for images; failed uploads leave no orphans
+- [x] #5 Download and thumbnail endpoints authorise per request and set safe headers (Content-Disposition, nosniff, no inline SVG/HTML)
+- [x] #6 Adding or removing a file appears in the record history through the existing capture (the field value changes); purging a record removes its blobs
+- [x] #7 Tests: storage unit tests, server tests under runAs (restricted user cannot fetch), e2e upload and download
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -51,4 +51,6 @@ Overlap: the unmerged branch origin/extension-contributions (backlog/tasks there
 Depends on LIT-25: file references live in the record's custom-field storage.
 
 Deviation (BATON owner decisions 2026-12-10, supersedes "custom-field storage" in the description and AC #2): files are records of a built-in system `file` type (`lit-type-file`), not field values. Migration `20261210090000_file_type_rls`: a file with a parent (`recordId`) is readable/writable/amount-readable exactly when the parent is (owner rule and grants included; the file's own creator, assignee, grants and links give nothing; a hidden file is admin-only); a project file (no parent) follows its linked projects (read: project readable; write: project linkable), and before its first link it is its creator's (and an admin's); the gateway never sees a file. A file has no owner (check), is never attached to a file and a record never changes into/out of the file type (trigger); deleting a record deletes its files first (trigger; blob cleanup is the repo's job). The amounts view and mention/link policies were tightened so the admin shortcut cannot reach a file of someone else's owned record. `scripts/rls-oracle.ts` plants parented and project files per seed and checks them.
+
+UI (BATON step 14): the attachments panel `RecordFiles.svelte` renders in place of a `file` field (`FileInput`) on the record page and modal: list with thumbnails and download links, multi-file upload (limits pre-checked in the page, refusals shown in the page), trash/restore with the version guard, trashed files under a Trash disclosure; read-only viewers get links only; a new record asks to be saved first. Deviation on AC #6: the parent history entry comes from a dedicated trigger and the `lit_record_history` door (files are records, not a field value), not from a field-value change. Verified: component tests (7), `e2e/attachments.e2e.ts` (upload two, download, thumbnail, nosniff/attachment headers, bob gets 404 on file, thumb, list and delete).
 <!-- SECTION:NOTES:END -->

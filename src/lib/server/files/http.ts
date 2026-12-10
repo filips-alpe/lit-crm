@@ -6,24 +6,13 @@ import { fileStorage } from '$lib/files/storage/index.server';
 import { THUMB_MIME } from '$lib/files/thumbnail.server';
 import { FileNotFoundError, FileRefusedError, type FileRecord } from '$lib/server/repos/files';
 import { RecordNotInactiveError } from '$lib/server/repos/records';
+import type { FileView } from '$lib/files/view';
 
 // LIT-31 file endpoints share these: what a file looks like on the wire (never its storage key)
 // and how a repo refusal becomes a status. Authorisation is always the repo's (the scoped
 // client): a file or parent the user cannot read is a 404, whatever the reason.
 
-export interface FileView {
-  id: string;
-  name: string;
-  mime: string;
-  size: number | null;
-  width: number | null;
-  height: number | null;
-  thumbnail: boolean;
-  parentId: string | null;
-  status: 'ACTIVE' | 'INACTIVE';
-  createdAt: string;
-  version: string;
-}
+export type { FileView };
 
 export function fileView(f: FileRecord): FileView {
   return {

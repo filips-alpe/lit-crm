@@ -506,5 +506,20 @@
   "trick_legal_jaguar_scold": "{actor} neatgriezeniski izdzēsa failu {name}",
   "sunny_good_marlin_hack": "{actor} pārdēvēja failu par {name}",
   "grand_maroon_jellyfish_cry": "Faili",
-  "aware_every_yak_flip": "Pielikumi, kas glabāti kā faila ieraksti zem šī ieraksta"
+  "aware_every_yak_flip": "Pielikumi, kas glabāti kā faila ieraksti zem šī ieraksta",
+  "icy_careful_blackbird_gulp": "Pievienot failus",
+  "key_fluffy_ostrich_dash": "Augšupielādē…",
+  "many_still_llama_approve": "Failu vēl nav.",
+  "heroic_clear_skate_roam": "Lai pievienotu failus, vispirms saglabājiet ierakstu.",
+  "tense_left_firefox_burn": "Pārvietot uz atkritni",
+  "few_maroon_capybara_value": "Atjaunot",
+  "best_next_bobcat_catch": "Atkritne ({count})",
+  "sunny_fluffy_spider_conquer": "Vienā augšupielādē ne vairāk kā {max} faili.",
+  "day_next_moose_peek": "{name} ir tukšs.",
+  "brave_least_cow_clip": "{name} ir lielāks par {max} MB.",
+  "polite_patchy_dove_pat": "{name}: šāds faila tips nav atļauts.",
+  "front_small_bulldog_zap": "Failus neizdevās ielādēt.",
+  "every_curly_crab_prosper": "Jums nav tiesību mainīt šī ieraksta failus.",
+  "mean_upper_antelope_sing": "Šis fails pa to laiku mainīts. Saraksts ir pārlādēts.",
+  "mean_few_gadfly_drip": "Augšupielāde neizdevās ({error})."
 }
