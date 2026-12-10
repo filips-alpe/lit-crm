@@ -36,7 +36,7 @@ Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existi
 
 - ~~LIT-31 rule: "a file with a parent (`recordId`) is readable/writable/amount-readable exactly when the parent is; the file's own creator, assignee, grants and links give nothing"; an unlinked project file is its creator's.~~ Superseded.
 - New rule: a file's access comes from the normal record arms in `lit_record_ids` applied to the file itself: admin, its creator/assignee (not hidden), grants by type/person/record/project, and the projects it is linked to (owner: "if the file is part of a project that I have access to, I can see it"). The "unlinked project file is its creator's" arm is just the normal creator arm.
-- ASSUMPTION (flagged to the owner, overturn before step 3 runs): access to the parent record does NOT grant access to its files by itself.
+- CONFIRMED by the owner 2026-12-10: files get basic row permissions like any record; access to the parent record does NOT grant access to its files.
 - Kept: hidden files are admin-only (like any record), the gateway never sees a file, no file attached to a file, no record changes into or out of the `file` type, deleting a record deletes its files.
 - Likely to go away (step 1 must confirm): `lit_record_unreadable_files` and the `file_readable` restrictive policies, since the normal policies then cover files. Amount reads of a file follow the same normal rules.
 
@@ -44,7 +44,6 @@ Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existi
 
 - A or B for the remaining slowness: (A) a point-check function `lit_record_can(id, mode)` for insert policies and history, or (B) trim the oracle. Decide after step 10 timings.
 - Existing data: every record with `ownerId` set (staging/prod Franklin DB, itcrm imports) becomes visible to everyone who could read it otherwise once the migration runs. Confirm before the migration is applied to any non-local database (queue steps apply it locally only).
-- Assumption above (parent access does not grant file access): the owner can overturn it before step 3; if overturned, step 3 is rewritten, not run.
 - Should the record form/page show `ownerId` as an editable person field, or keep it stored and imported only (no UI)? Default in the queue: keep it stored and shown read-only where it is shown today; no hand-off action.
 
 ## Owner-only actions
