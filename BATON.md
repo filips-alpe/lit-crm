@@ -24,6 +24,7 @@ Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existi
 - Remote storage backend: S3-compatible (`@aws-sdk/client-s3`, presigned GET after the authorisation check), plus a local-disk backend; chosen by env. No live bucket is ever used; S3 is tested against a mocked client (or a throwaway local MinIO).
 - LIT-35 `IDPerson` maps to `ownerId` (owner confirmed, despite decision-1's warning: those records become visible to that person alone). The dry run reports how many records become owner-only, per person.
 - LIT-35 text-field mapping (fixed): TextOrder -> `title`, TextType -> `description`, PlaceTaken -> `from`, PlaceDone -> `to`, Note -> `note`, BookNote -> `text`, PriceNote -> `footNote`, IDDoc -> `unit`. The generated itcrm layout labels each column with its itcrm name. A value that cannot be stored is an anomaly in the dry run, never dropped silently.
+- LIT-35 status mapping (owner confirmed after run 7): for Data, Types, Orders and Filters, itcrm Status 1 -> ACTIVE, Status 0 and -1 -> INACTIVE. Status 0 rows (hidden in itcrm, e.g. fixture Data #16–18) are imported as INACTIVE, not skipped. Data Status 10 stays a `record-template` record as described above.
 - Unchanged: develop on `main`; the LIT-25 owner rule applies everywhere with no special case; the URL is the list's source of truth; the record-template and saved-filter representations stay as the README describes.
 
 ## Why, and the rules
