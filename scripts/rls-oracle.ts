@@ -118,6 +118,7 @@ type R = {
   creatorId: string | null;
   assigneeId: string | null;
   ownerId: string | null;
+  recordId: string | null;
   sum: string | null;
   hours: string | null;
   total: string | null;
@@ -158,7 +159,7 @@ async function loadWorld(c: pg.Client): Promise<World> {
     ),
     projects: await q<P>(`select id, status::text, "creatorId","assigneeId" from lit_project`),
     records: await q<R>(
-      `select id, status::text, hidden, "typeId","creatorId","assigneeId","ownerId", sum::text, hours::text, total::text from lit_record`,
+      `select id, status::text, hidden, "typeId","creatorId","assigneeId","ownerId","recordId", sum::text, hours::text, total::text from lit_record`,
     ),
     links: await q(`select "projectId","recordId" from lit_project_record`),
     mentions: await q(`select id, "sourceId", "entityId" from lit_record_mention`),
@@ -166,6 +167,8 @@ async function loadWorld(c: pg.Client): Promise<World> {
 }
 
 // ---------- the oracle ----------
+// LIT-31: files are records of this built-in type; see buildOracle for their rule
+const FILE_TYPE = 'lit-type-file';
 type Scope = { type: Set<string>; person: Set<string>; record: Set<string>; project: Set<string> };
 type Expected = {
   userId: string;
@@ -273,6 +276,7 @@ function buildOracle(w: World) {
     if (!active) return e;
 
     for (const r of w.records) {
+      if (r.typeId === FILE_TYPE) continue; // files: second pass, below
       if (r.ownerId) {
         // owned (LIT-25): the owner alone, hidden or not, full write, amounts unmasked
         if (r.ownerId === userId) {
@@ -302,6 +306,30 @@ function buildOracle(w: World) {
       );
     };
     e.linkable = linkable;
+    // files (LIT-31). Their own creator, assignee, grants and owner give nothing. A hidden file
+    // is an admin's alone. With a parent: exactly the parent's read / write / amounts. Without:
+    // linked -> read when one of its projects is visible, write when one is linkable (never
+    // masked: a project file has no amounts of its own); unlinked -> its creator's (and admin's).
+    for (const f of w.records) {
+      if (f.typeId !== FILE_TYPE || (f.hidden && !admin)) continue;
+      let vis: boolean, wri: boolean, masked: boolean;
+      if (f.recordId !== null) {
+        vis = e.recVisible.has(f.recordId);
+        wri = e.recWritable.has(f.recordId);
+        masked = e.recMasked.has(f.recordId);
+      } else {
+        const pids = projsOfRecord.get(f.id) ?? [];
+        if (pids.length) {
+          vis = pids.some((p) => e.projVisible.has(p));
+          wri = pids.some(linkable);
+        } else vis = wri = admin || f.creatorId === userId;
+        masked = false;
+      }
+      if (!vis) continue;
+      e.recVisible.add(f.id);
+      if (wri) e.recWritable.add(f.id);
+      if (masked) e.recMasked.add(f.id);
+    }
     for (const l of w.links) {
       const k = `${l.projectId}|${l.recordId}`;
       if (e.recVisible.has(l.recordId) && e.projVisible.has(l.projectId)) e.linkVisible.add(k);
@@ -403,6 +431,35 @@ async function applyOverlay(c: pg.Client, w: World, seed: number) {
       `insert into lit_project_record ("projectId","recordId") values ($1,$2) on conflict do nothing`,
       [pick(r, pids), pick(r, ids)],
     );
+  // files (LIT-31): attachments of random parents and project files (linked to 0-2 projects),
+  // with random creator / assignee / hidden / status; record grants may then target them
+  const nf = Math.min(150, Math.floor(n / 3));
+  for (let i = 0; i < nf; i++) {
+    const id = `fl${seed}_${i}`;
+    const parent = r() < 0.7 || !pids.length ? pick(r, ids) : null;
+    await c.query(
+      `insert into lit_record (id,"updatedAt","typeId","creatorId","assigneeId",hidden,status,"recordId",title,unit,"references")
+       values ($1,now(),$2,$3,$4,$5,$6,$7,$8,'text/plain',$9)`,
+      [
+        id,
+        FILE_TYPE,
+        r() < 0.15 ? null : pick(r, users),
+        r() < 0.3 ? pick(r, users) : null,
+        r() < 0.05,
+        r() < 0.05 ? 'INACTIVE' : 'ACTIVE',
+        parent,
+        `file-${i}.txt`,
+        [`storage:${id}`],
+      ],
+    );
+    if (parent === null)
+      for (const p of sample(r, pids, r() < 0.3 ? 0 : int(r, 1, 2)))
+        await c.query(`insert into lit_project_record ("projectId","recordId") values ($1,$2)`, [
+          p,
+          id,
+        ]);
+  }
+  for (let i = 0; i < nf; i++) ids.push(`fl${seed}_${i}`);
   // groups, memberships, grants
   await c.query(`delete from lit_grant`);
   await c.query(`delete from lit_group_member`);
@@ -491,7 +548,9 @@ async function probeUser(
   const L = (what: string, role: string) => `${what} [${role}, user ${uid || '(anonymous)'}]`;
   // the gateway sees active records only, and never an owned one (LIT-25)
   const activeOnly = new Set(
-    w.records.filter((r) => r.status === 'ACTIVE' && !r.ownerId).map((r) => r.id),
+    w.records
+      .filter((r) => r.status === 'ACTIVE' && !r.ownerId && r.typeId !== FILE_TYPE)
+      .map((r) => r.id),
   );
   const activeProj = new Set(w.projects.filter((p) => p.status === 'ACTIVE').map((p) => p.id));
   const inter = (s: Set<string>, keep: Set<string>) => [...s].filter((x) => keep.has(x));
@@ -2552,7 +2611,9 @@ async function ownerStep(
   await savepoint(c, async () => {
     await c.query('reset role');
     const n = Math.max(2, Math.ceil(w.records.length * 0.03));
-    for (let i = 0; i < n; i++) owned.add(pick(rng, w.records).id);
+    // a file has no owner of its own (it follows its parent; a check refuses one)
+    const ownable = w.records.filter((r) => r.typeId !== FILE_TYPE);
+    for (let i = 0; i < n; i++) owned.add(pick(rng, ownable).id);
     for (const rid of owned)
       await c.query(`update lit_record set "ownerId" = $1 where id = $2`, [
         pick(rng, everyone),
@@ -2584,8 +2645,8 @@ async function ownerStep(
     for (let i = 0; i < 10; i++) {
       const actor = pick(rng, everyone);
       const ea = oracle(actor);
-      const writable = [...ea.recWritable];
-      const rid = i % 2 === 0 && writable.length ? pick(rng, writable) : pick(rng, w2.records).id;
+      const writable = [...ea.recWritable].filter((id) => ownable.some((r) => r.id === id));
+      const rid = i % 2 === 0 && writable.length ? pick(rng, writable) : pick(rng, ownable).id;
       const before = w2.records.find((r) => r.id === rid)!.ownerId;
       const target = pick(rng, everyone);
       const L = (what: string) =>
@@ -2694,6 +2755,8 @@ async function runMode(
   await c.connect();
   if (mutate) await plantMutation(c, mutate);
   if (mode === 'generated') await loadGenerated(c);
+  // a data load may wipe lit_type; the built-in types (the file type among them) come back
+  await c.query('select lit_seed_system_types()');
   const base = await loadWorld(c);
   log(
     `[${mode}] data: ${base.users.length} users, ${base.records.length} records, ${base.projects.length} projects, ${base.links.length} links, ${base.mentions.length} mentions`,
