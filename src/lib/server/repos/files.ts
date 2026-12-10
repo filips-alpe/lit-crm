@@ -284,6 +284,108 @@ export async function purgeFile(id: string): Promise<void> {
   await purgeRecord(id);
 }
 
+/**
+ * Rename a file (LIT-32): the name is sanitised like an upload's; needs WRITE on the file (an
+ * attachment: on its parent; a project file: on the file record), version-guarded when given.
+ */
+export async function renameFile(
+  id: string,
+  name: string,
+  options: { expectedVersion?: string } = {},
+): Promise<FileRecord> {
+  await getFile(id);
+  if (!name.trim()) throw new FileRefusedError('invalid');
+  await updateRecord(id, { title: sanitizeFilename(name) }, options);
+  return getFile(id);
+}
+
+/** The record a file in a project's Files tab belongs to (null: a project file). */
+export interface ProjectFileRecordRef {
+  id: string;
+  title: string | null;
+  typeCode: string;
+  typeColor: string;
+}
+
+export interface ProjectFileEntry {
+  file: FileRecord;
+  record: ProjectFileRecordRef | null;
+}
+
+/**
+ * A project's Files tab (LIT-32): its own files (`status` as in {@link listFiles}) followed by
+ * the active attachments of the active records linked to it, each with its record. Only what
+ * the acting user may read is listed (the database decides: an attachment follows its parent,
+ * a project file its project). A project the user cannot read is {@link FileNotFoundError}.
+ */
+export async function listProjectFiles(
+  projectId: string,
+  options: ListFilesOptions = {},
+): Promise<ProjectFileEntry[]> {
+  const own = await listFiles({ projectId }, options);
+  const typeId = await fileTypeId();
+  const rows = await prisma.record.findMany({
+    where: {
+      typeId,
+      status: 'ACTIVE',
+      record: { status: 'ACTIVE', projects: { some: { projectId } } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      ...fileSelect,
+      record: { select: { id: true, title: true, type: { select: { code: true, color: true } } } },
+    },
+  });
+  return [
+    ...own.map((file) => ({ file, record: null })),
+    ...rows.flatMap((row) =>
+      row.record
+        ? [
+            {
+              file: toFile(row),
+              record: {
+                id: row.record.id,
+                title: row.record.title,
+                typeCode: row.record.type.code,
+                typeColor: row.record.type.color,
+              },
+            },
+          ]
+        : [],
+    ),
+  ];
+}
+
+/** Most files and bytes one zip download may hold (LIT-32; documented in the README). */
+export const MAX_ZIP_FILES = 200;
+export const MAX_ZIP_BYTES = 500 * 1024 * 1024;
+
+export class ZipTooLargeError extends Error {
+  constructor(readonly reason: 'files' | 'bytes') {
+    super(`Zip refused: too many ${reason}`);
+    this.name = 'ZipTooLargeError';
+  }
+}
+
+/**
+ * The files of a zip download from a project's Files tab: the requested ids that are listed
+ * there for the acting user (active, readable; anything else is silently left out), in the
+ * tab's order. Refuses before any byte is read when the selection breaks the caps.
+ */
+export async function projectZipSelection(
+  projectId: string,
+  ids: readonly string[],
+): Promise<FileRecord[]> {
+  if (ids.length > MAX_ZIP_FILES) throw new ZipTooLargeError('files');
+  const wanted = new Set(ids);
+  const files = (await listProjectFiles(projectId))
+    .map((e) => e.file)
+    .filter((f) => wanted.has(f.id) && f.status === 'ACTIVE' && f.key);
+  const bytes = files.reduce((sum, f) => sum + (f.meta?.size ?? 0), 0);
+  if (bytes > MAX_ZIP_BYTES) throw new ZipTooLargeError('bytes');
+  return files;
+}
+
 // ---- LIT-33: primary image and annotations ------------------------------------------------
 // Both live in the file record's metadata (`text`), so RLS, the version guard and history are
 // the file record's: a write needs WRITE on the file, which for an attachment is WRITE on its

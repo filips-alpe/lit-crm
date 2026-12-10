@@ -89,7 +89,8 @@ async function shapePage(fetched: DoorRow[], limit: number): Promise<HistoryPage
     (r) =>
       r.action === 'UPDATE' &&
       r.tableName !== 'lit_project_record' &&
-      r.tableName !== 'lit_record_file',
+      r.tableName !== 'lit_record_file' &&
+      r.tableName !== 'lit_project_file',
   );
   const refIds = (kind: 'user' | 'record') => [
     ...new Set(
@@ -138,8 +139,9 @@ async function shapePage(fetched: DoorRow[], limit: number): Promise<HistoryPage
 
   const entries = rows.map((r): HistoryEntry => {
     const link = r.tableName === 'lit_project_record';
-    // LIT-31: an attachment added, renamed, trashed, restored or removed (keyed by the parent).
-    const file = r.tableName === 'lit_record_file';
+    // LIT-31/32: an attachment (keyed by its parent) or a project file (keyed by the project)
+    // added, renamed, trashed, restored or removed.
+    const file = r.tableName === 'lit_record_file' || r.tableName === 'lit_project_file';
     const changed = r.changed ?? [];
     const values =
       r.action === 'UPDATE' && r.data

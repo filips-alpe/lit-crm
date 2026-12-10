@@ -1,8 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { checkUpload } from '$lib/files/limits';
-import { createFile, listFiles, type FileRecord } from '$lib/server/repos/files';
-import { fileErrorResponse, fileView, unauthorized } from '$lib/server/files/http';
+import { listFiles } from '$lib/server/repos/files';
+import { fileErrorResponse, fileView, unauthorized, uploadResponse } from '$lib/server/files/http';
 
 /**
  * Files of one record (LIT-31). `GET /data/[id]/files[?status=INACTIVE|all]` lists them;
@@ -24,29 +23,5 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
   if (!locals.user) return unauthorized();
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return json({ error: 'invalid_form' }, { status: 400 });
-  }
-  const uploads = form.getAll('files').filter((v): v is File => typeof v !== 'string');
-  if (uploads.length === 0) return json({ error: 'no_files' }, { status: 400 });
-  const refusals = checkUpload(uploads.map((f) => ({ name: f.name, size: f.size, type: f.type })));
-  if (refusals.length > 0) return json({ error: 'refused', refusals }, { status: 400 });
-
-  const created: FileRecord[] = [];
-  for (const upload of uploads) {
-    try {
-      const body = new Uint8Array(await upload.arrayBuffer());
-      created.push(
-        await createFile({ parentId: params.id }, { name: upload.name, type: upload.type, body }),
-      );
-    } catch (e) {
-      const res = fileErrorResponse(e);
-      const error = ((await res.json()) as { error: string }).error;
-      return json({ error, files: created.map(fileView) }, { status: res.status });
-    }
-  }
-  return json({ files: created.map(fileView) }, { status: 201 });
+  return uploadResponse(request, { parentId: params.id });
 };

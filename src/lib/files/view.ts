@@ -29,3 +29,9 @@ export function formatFileSize(bytes: number | null): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** A file in a project's Files tab (LIT-32): with the record it is attached to, or null for a
+ *  project file. An attachment is read-only there (it is managed on its record). */
+export interface ProjectFileView extends FileView {
+  record: { id: string; title: string | null; typeCode: string; typeColor: string } | null;
+}
