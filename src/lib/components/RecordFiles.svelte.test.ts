@@ -16,6 +16,8 @@ const file = (over: Partial<FileView> = {}): FileView => ({
   status: 'ACTIVE',
   createdAt: '2026-12-10T10:00:00.000Z',
   version: 'v1',
+  primary: false,
+  annotations: [],
   ...over,
 });
 
@@ -145,5 +147,96 @@ describe('RecordFiles (LIT-31 attachments panel)', () => {
     render(RecordFiles, { recordId: 'r1' });
     await page.getByRole('button', { name: 'Move to trash' }).click();
     await expect.element(page.getByRole('alert')).toHaveTextContent(/may not change the files/);
+  });
+  it('opens an image in the annotator and marks the primary image', async () => {
+    stubFetch(() =>
+      jsonRes({
+        files: [
+          file({
+            id: 'i1',
+            name: 'a.png',
+            mime: 'image/png',
+            thumbnail: true,
+            width: 8,
+            height: 6,
+          }),
+          file({
+            id: 'i2',
+            name: 'b.png',
+            mime: 'image/png',
+            thumbnail: true,
+            width: 8,
+            height: 6,
+            primary: true,
+          }),
+        ],
+      }),
+    );
+    render(RecordFiles, { recordId: 'r1' });
+    await expect.element(page.getByRole('link', { name: 'b.png' })).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-file-primary]')).toHaveLength(1);
+    expect(document.querySelector('[data-file="i2"] [data-file-primary]')).not.toBeNull();
+    expect(document.querySelector('[data-file="i2"] [data-file-pin]')).toBeNull();
+    await page.getByRole('button', { name: 'Open image a.png' }).click();
+    await expect.element(page.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('pins an image, posting the version, then reloads the list', async () => {
+    let pinned: string | null = null;
+    let reloads = 0;
+    stubFetch((url, init) => {
+      if (init?.method === 'POST') {
+        pinned = url;
+        return jsonRes({ file: file() });
+      }
+      reloads += 1;
+      return jsonRes({
+        files: [
+          file({
+            id: 'i1',
+            name: 'a.png',
+            mime: 'image/png',
+            thumbnail: true,
+            width: 8,
+            height: 6,
+            primary: reloads > 1,
+          }),
+          file({
+            id: 'i2',
+            name: 'b.png',
+            mime: 'image/png',
+            thumbnail: true,
+            width: 8,
+            height: 6,
+          }),
+        ],
+      });
+    });
+    render(RecordFiles, { recordId: 'r1' });
+    await expect.element(page.getByRole('link', { name: 'b.png' })).toBeInTheDocument();
+    await page.getByRole('button', { name: 'Make primary' }).first().click();
+    await expect.element(page.getByText('Primary image')).toBeInTheDocument();
+    expect(pinned).toBe('/files/i1/primary?version=v1');
+  });
+
+  it('read-only shows the primary badge but no pin button', async () => {
+    stubFetch(() =>
+      jsonRes({
+        files: [
+          file({
+            id: 'i1',
+            name: 'a.png',
+            mime: 'image/png',
+            thumbnail: true,
+            width: 8,
+            height: 6,
+          }),
+        ],
+      }),
+    );
+    render(RecordFiles, { recordId: 'r1', readOnly: true });
+    await expect.element(page.getByRole('link', { name: 'a.png' })).toBeInTheDocument();
+    expect(document.querySelector('[data-file-pin]')).toBeNull();
+    expect(document.querySelector('[data-file-primary]')).not.toBeNull();
   });
 });

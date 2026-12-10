@@ -7,6 +7,7 @@ import {
   parseRecordListQuery,
   projectRecordRows,
 } from '$lib/records/listQuery';
+import { withPrimaryImages } from '$lib/server/files/primary';
 
 export const GET: RequestHandler = async (event) => {
   // A JSON endpoint: answer 401 rather than redirecting a fetch to the login page.
@@ -15,7 +16,7 @@ export const GET: RequestHandler = async (event) => {
   const { typeIds } = await resolveListTypes(query);
   const result = await listRecords(listRecordsOptions(query, typeIds));
 
-  const rows = projectRecordRows(result.rows);
+  const rows = await withPrimaryImages(projectRecordRows(result.rows));
 
   return json({ rows, total: result.total, page: result.page, pageSize: result.pageSize });
 };

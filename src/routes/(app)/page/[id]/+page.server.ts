@@ -6,6 +6,8 @@ import { buildBestPage } from '$lib/bestPage/assemble';
 import { listRecordHistory } from '$lib/server/repos/history';
 import type { HistoryPage } from '$lib/history/types';
 import * as m from '$lib/paraglide/messages.js';
+import { primaryImages } from '$lib/server/repos/files';
+import { layoutHasFileField } from '$lib/server/files/primary';
 
 // The best page of any record: assembled on the server into plain data, so the
 // same page renders from SSR and after a client-side navigation.
@@ -18,5 +20,9 @@ export const load: PageServerLoad = async (event) => {
     console.error('record history failed', err);
     return { entries: [], nextBefore: null };
   });
-  return { page: buildBestPage(input), layout: input.type.layout, history };
+  // LIT-33: the record's primary image, when its layout has attachments.
+  const primaryImageId = layoutHasFileField(input.type.layout)
+    ? ((await primaryImages([event.params.id])).get(event.params.id) ?? null)
+    : null;
+  return { page: buildBestPage(input), layout: input.type.layout, history, primaryImageId };
 };

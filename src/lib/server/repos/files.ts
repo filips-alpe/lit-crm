@@ -4,12 +4,28 @@ import { recordAccess } from '$lib/server/db/amounts';
 import { ForbiddenError } from '$lib/server/db/errors';
 import { recordVersion } from '$lib/recordMerge';
 import { MAX_FILE_BYTES, isAllowedMime, normalizeMime, sanitizeFilename } from '$lib/files/limits';
-import { fileBlobKeys, parseFileMeta, serializeFileMeta, type FileMeta } from '$lib/files/meta';
+import {
+  annotationMessageSchema,
+  annotationRectSchema,
+  fileBlobKeys,
+  MAX_ANNOTATIONS,
+  parseFileMeta,
+  serializeFileMeta,
+  type Annotation,
+  type AnnotationRect,
+  type FileMeta,
+} from '$lib/files/meta';
 import { fileStorage, newStorageKey, storageReference } from '$lib/files/storage/index.server';
 import { storageKeyFromReferences } from '$lib/files/storage/keys';
 import { THUMB_MIME, makeThumbnail } from '$lib/files/thumbnail.server';
 import { deleteBlobs } from './fileBlobs';
-import { createRecord, deactivateRecord, purgeRecord, restoreRecord } from './records';
+import {
+  createRecord,
+  deactivateRecord,
+  purgeRecord,
+  restoreRecord,
+  updateRecord,
+} from './records';
 
 // Files (LIT-31/32/33) are records of the built-in, system `file` type: `recordId` = the parent
 // record (an attachment) or null with one project link (a project file); `title` = the
@@ -37,7 +53,9 @@ export class FileNotFoundError extends Error {
 
 /** The bytes break the upload limits (empty, too large, or a type outside the allow-list). */
 export class FileRefusedError extends Error {
-  constructor(readonly reason: 'empty' | 'too_large' | 'type' | 'parent_is_file') {
+  constructor(
+    readonly reason: 'empty' | 'too_large' | 'type' | 'parent_is_file' | 'not_image' | 'invalid',
+  ) {
     super(`File refused: ${reason}`);
     this.name = 'FileRefusedError';
   }
@@ -264,4 +282,166 @@ export async function restoreFile(
 export async function purgeFile(id: string): Promise<void> {
   await getFile(id);
   await purgeRecord(id);
+}
+
+// ---- LIT-33: primary image and annotations ------------------------------------------------
+// Both live in the file record's metadata (`text`), so RLS, the version guard and history are
+// the file record's: a write needs WRITE on the file, which for an attachment is WRITE on its
+// parent. Only raster images (those with a thumbnail and dimensions) take either.
+
+/** A file that can be pinned or annotated: a raster image with known dimensions. */
+export function isAnnotatableImage(meta: FileMeta | null): meta is FileMeta & {
+  width: number;
+  height: number;
+  thumbKey: string;
+} {
+  return !!meta?.thumbKey && !!meta.width && !!meta.height;
+}
+
+async function imageFile(id: string): Promise<FileRecord & { meta: FileMeta }> {
+  const file = await getFile(id);
+  if (!isAnnotatableImage(file.meta)) throw new FileRefusedError('not_image');
+  return { ...file, meta: file.meta };
+}
+
+async function writeMeta(
+  id: string,
+  meta: FileMeta,
+  options: { expectedVersion?: string },
+): Promise<FileRecord> {
+  await updateRecord(id, { text: serializeFileMeta(meta) }, options);
+  return getFile(id);
+}
+
+/**
+ * Pin (or unpin) an attachment as its record's primary image. Pinning unpins the record's other
+ * files, so at most one is pinned; with none pinned the oldest active image is the primary.
+ */
+export async function setPrimaryFile(
+  id: string,
+  primary: boolean,
+  options: { expectedVersion?: string } = {},
+): Promise<FileRecord> {
+  const file = await imageFile(id);
+  if (!file.parentId) throw new FileRefusedError('invalid');
+  const rest: FileMeta = { ...file.meta };
+  delete rest.primary;
+  const updated = await writeMeta(id, primary ? { ...rest, primary: true } : rest, options);
+  if (primary) {
+    const siblings = await listFiles({ parentId: file.parentId }, { status: 'all' });
+    for (const sib of siblings) {
+      if (sib.id === id || !sib.meta?.primary) continue;
+      const sibRest: FileMeta = { ...sib.meta };
+      delete sibRest.primary;
+      await updateRecord(sib.id, { text: serializeFileMeta(sibRest) });
+    }
+  }
+  return updated;
+}
+
+/** The primary image of each given record (pinned, else the oldest active image), by parent id.
+ *  Only files the acting user may read are considered; records with no image are absent. */
+export async function primaryImages(parentIds: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (parentIds.length === 0) return out;
+  const typeId = await fileTypeId();
+  const rows = await prisma.record.findMany({
+    where: { typeId, recordId: { in: [...parentIds] }, status: 'ACTIVE' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, recordId: true, text: true },
+  });
+  const pinned = new Set<string>();
+  for (const row of rows) {
+    const meta = parseFileMeta(row.text);
+    if (!row.recordId || !isAnnotatableImage(meta)) continue;
+    if (meta.primary && !pinned.has(row.recordId)) {
+      out.set(row.recordId, row.id);
+      pinned.add(row.recordId);
+    } else if (!out.has(row.recordId)) {
+      out.set(row.recordId, row.id);
+    }
+  }
+  return out;
+}
+
+export interface AnnotationInput extends AnnotationRect {
+  message: string;
+}
+
+function parseRect(input: AnnotationRect): AnnotationRect {
+  const parsed = annotationRectSchema.safeParse(input);
+  if (!parsed.success) throw new FileRefusedError('invalid');
+  return parsed.data;
+}
+
+function parseMessage(message: string): string {
+  const parsed = annotationMessageSchema.safeParse(message);
+  if (!parsed.success) throw new FileRefusedError('invalid');
+  return parsed.data;
+}
+
+async function authorName(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const user = await prisma.user
+    .findUnique({ where: { id: userId }, select: { name: true } })
+    .catch(() => null);
+  return user?.name ?? null;
+}
+
+/** Add a labelled rectangle to an image, written by the acting user. */
+export async function addAnnotation(
+  id: string,
+  input: AnnotationInput,
+  options: { expectedVersion?: string } = {},
+): Promise<FileRecord> {
+  const file = await imageFile(id);
+  const rect = parseRect(input);
+  const message = parseMessage(input.message);
+  const annotations = file.meta.annotations ?? [];
+  if (annotations.length >= MAX_ANNOTATIONS) throw new FileRefusedError('invalid');
+  const authorId = contextUserId() ?? null;
+  const annotation: Annotation = {
+    id: crypto.randomUUID(),
+    ...rect,
+    message,
+    authorId,
+    authorName: await authorName(authorId),
+    createdAt: new Date().toISOString(),
+  };
+  return writeMeta(id, { ...file.meta, annotations: [...annotations, annotation] }, options);
+}
+
+/** Move, resize or relabel one annotation (its author and time stay). */
+export async function updateAnnotation(
+  id: string,
+  annotationId: string,
+  patch: Partial<AnnotationInput>,
+  options: { expectedVersion?: string } = {},
+): Promise<FileRecord> {
+  const file = await imageFile(id);
+  const annotations = file.meta.annotations ?? [];
+  const current = annotations.find((a) => a.id === annotationId);
+  if (!current) throw new FileNotFoundError(annotationId);
+  const rect = parseRect({
+    x: patch.x ?? current.x,
+    y: patch.y ?? current.y,
+    width: patch.width ?? current.width,
+    height: patch.height ?? current.height,
+  });
+  const message = patch.message === undefined ? current.message : parseMessage(patch.message);
+  const next = annotations.map((a) => (a.id === annotationId ? { ...a, ...rect, message } : a));
+  return writeMeta(id, { ...file.meta, annotations: next }, options);
+}
+
+/** Remove one annotation. */
+export async function deleteAnnotation(
+  id: string,
+  annotationId: string,
+  options: { expectedVersion?: string } = {},
+): Promise<FileRecord> {
+  const file = await imageFile(id);
+  const annotations = file.meta.annotations ?? [];
+  if (!annotations.some((a) => a.id === annotationId)) throw new FileNotFoundError(annotationId);
+  const next = annotations.filter((a) => a.id !== annotationId);
+  return writeMeta(id, { ...file.meta, annotations: next }, options);
 }

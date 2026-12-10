@@ -521,5 +521,21 @@
   "front_small_bulldog_zap": "The files could not be loaded.",
   "every_curly_crab_prosper": "You may not change the files of this record.",
   "mean_upper_antelope_sing": "This file changed meanwhile. The list has been reloaded.",
-  "mean_few_gadfly_drip": "The upload failed ({error})."
+  "mean_few_gadfly_drip": "The upload failed ({error}).",
+  "warm_just_shrike_value": "Open image {name}",
+  "wacky_nice_fish_heal": "Annotations",
+  "curly_north_sparrow_zoom": "No annotations yet.",
+  "proof_main_mole_believe": "Add annotation",
+  "even_fluffy_osprey_lend": "Edit",
+  "each_north_gull_laugh": "Label",
+  "quaint_flat_mantis_reside": "Left (%)",
+  "heavy_early_sparrow_hike": "Top (%)",
+  "these_noisy_marlin_empower": "Width (%)",
+  "fun_front_lion_cherish": "Height (%)",
+  "formal_main_blackbird_nourish": "Primary image",
+  "icy_sour_dachshund_pause": "Make primary",
+  "frail_icy_goose_devour": "Drag on the image to draw a rectangle, or enter its position below.",
+  "cool_cool_okapi_climb": "The rectangle must lie inside the image and must not be empty, and the label must not be empty.",
+  "curly_tangy_skunk_heal": "Annotation {n}: {message}",
+  "brief_house_pig_twirl": "Image of {name}"
 }

@@ -7,6 +7,8 @@
     date?: Date | string | null;
     status: string;
     creator?: RendererCreator | null;
+    /** LIT-33: the record's primary image, when its layout has attachments. */
+    primaryImageId?: string | null;
     type: RendererTypeInput & { id: string };
   };
 </script>
@@ -16,6 +18,7 @@
   import TypeBadge from '$lib/components/TypeBadge.svelte';
   import ProjectChips from '$lib/components/ProjectChips.svelte';
   import ScheduleBadge from '$lib/components/ScheduleBadge.svelte';
+  import PrimaryThumb from '$lib/components/PrimaryThumb.svelte';
   import { buildRendererProps } from '$lib/render/props';
   import { distinctTypes, tableCells, tableColumns } from '$lib/records/tableColumns';
   import type { SortBy } from '$lib/records/listQuery';
@@ -122,6 +125,9 @@
                 class="size-4 shrink-0 rounded"
               />
               <span>{row.type.code}</span>
+              {#if row.primaryImageId}
+                <PrimaryThumb fileId={row.primaryImageId} class="size-6" />
+              {/if}
             </a>
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {#if row.status === 'ACTIVE' && row.start != null}

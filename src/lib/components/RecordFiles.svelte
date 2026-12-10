@@ -3,6 +3,7 @@
   import { checkUpload, MAX_FILE_BYTES, type UploadRefusal } from '$lib/files/limits';
   import { formatFileSize, type FileView } from '$lib/files/view';
   import * as m from '$lib/paraglide/messages.js';
+  import ImageAnnotator from './ImageAnnotator.svelte';
 
   // The attachments area of a record (LIT-31): its files are child records of the system `file`
   // type, listed, uploaded, trashed and restored through the file endpoints. The database decides
@@ -25,6 +26,33 @@
   let messages = $state<string[]>([]);
 
   const active = $derived(files.filter((f) => f.status === 'ACTIVE'));
+  // LIT-33: the image open in the lightbox, and which image is the record's primary one
+  // (pinned, else the oldest active image, the same rule as the server's).
+  let openId = $state<string | null>(null);
+  const opened = $derived(files.find((f) => f.id === openId) ?? null);
+  const images = $derived(active.filter((f) => f.thumbnail && f.width && f.height));
+  const primaryId = $derived((images.find((f) => f.primary) ?? images[0])?.id ?? null);
+
+  function replace(updated: FileView) {
+    files = files.map((f) => (f.id === updated.id ? updated : f));
+  }
+
+  async function pin(file: FileView) {
+    if (!recordId) return;
+    messages = [];
+    busy = true;
+    try {
+      const res = await fetch(
+        `/files/${encodeURIComponent(file.id)}/primary?version=${encodeURIComponent(file.version)}`,
+        { method: 'POST' },
+      );
+      if (!res.ok) messages = [errorText(res.status, (await readError(res)).error)];
+      // Pinning unpins the others: reload to show every file's new state and version.
+      await load(recordId);
+    } finally {
+      busy = false;
+    }
+  }
   const trashed = $derived(files.filter((f) => f.status === 'INACTIVE'));
 
   const MB = Math.round(MAX_FILE_BYTES / (1024 * 1024));
@@ -131,7 +159,22 @@
 
 {#snippet fileRow(file: FileView)}
   <li class="flex items-center gap-3 py-1.5" data-file={file.id} data-file-status={file.status}>
-    {#if file.thumbnail}
+    {#if file.thumbnail && file.width && file.height && file.status === 'ACTIVE'}
+      <button
+        type="button"
+        class="shrink-0 rounded focus-visible:ring-2 focus-visible:ring-stone-400"
+        aria-label={m.warm_just_shrike_value({ name: file.name })}
+        data-file-open
+        onclick={() => (openId = file.id)}
+      >
+        <img
+          src={resolve('/(app)/files/[id]/thumb', { id: file.id })}
+          alt=""
+          class="h-10 w-10 rounded object-cover"
+          loading="lazy"
+        />
+      </button>
+    {:else if file.thumbnail}
       <img
         src={resolve('/(app)/files/[id]/thumb', { id: file.id })}
         alt=""
@@ -151,9 +194,25 @@
         class="truncate text-sm text-stone-800 underline-offset-2 hover:underline"
         data-file-download>{file.name}</a
       >
-      <span class="text-xs text-stone-500">{formatFileSize(file.size)}</span>
+      <span class="text-xs text-stone-500">
+        {formatFileSize(file.size)}
+        {#if file.id === primaryId}
+          <span class="ml-1 rounded bg-amber-100 px-1 text-amber-800" data-file-primary
+            >{m.formal_main_blackbird_nourish()}</span
+          >
+        {/if}
+      </span>
     </div>
     {#if !readOnly}
+      {#if file.status === 'ACTIVE' && file.thumbnail && file.width && file.height && !file.primary}
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs"
+          disabled={busy}
+          data-file-pin
+          onclick={() => pin(file)}>{m.icy_sour_dachshund_pause()}</button
+        >
+      {/if}
       {#if file.status === 'ACTIVE'}
         <button
           type="button"
@@ -222,3 +281,7 @@
     {/if}
   {/if}
 </div>
+
+{#if opened}
+  <ImageAnnotator file={opened} {readOnly} onchange={replace} onclose={() => (openId = null)} />
+{/if}

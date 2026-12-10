@@ -27,6 +27,8 @@ export function fileView(f: FileRecord): FileView {
     status: f.status,
     createdAt: f.createdAt.toISOString(),
     version: f.version,
+    primary: !!f.meta?.primary,
+    annotations: f.meta?.annotations ?? [],
   };
 }
 

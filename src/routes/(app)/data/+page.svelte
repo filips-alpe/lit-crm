@@ -6,6 +6,7 @@
   import type { ActionData, PageData } from './$types';
   import RecordRow from '$lib/components/RecordRow.svelte';
   import RecordCard from '$lib/components/RecordCard.svelte';
+  import PrimaryThumb from '$lib/components/PrimaryThumb.svelte';
   import RecordDetail from '$lib/components/RecordDetail.svelte';
   import TypeFilterTabs from './TypeFilterTabs.svelte';
   import RecordListFilters from './RecordListFilters.svelte';
@@ -304,11 +305,21 @@
       aria-label={selectLabel(row)}
       onchange={() => toggleRow(row.id)}
     />
-    {#if data.view === 'grid'}
-      <RecordCard {row} type={row.type} />
-    {:else}
-      <RecordRow {row} type={row.type} />
-    {/if}
+    <div class="flex h-full items-stretch gap-2">
+      <div class="h-full min-w-0 flex-1">
+        {#if data.view === 'grid'}
+          <RecordCard {row} type={row.type} />
+        {:else}
+          <RecordRow {row} type={row.type} />
+        {/if}
+      </div>
+      {#if row.primaryImageId}
+        <PrimaryThumb
+          fileId={row.primaryImageId}
+          class={data.view === 'grid' ? 'my-1 mr-1 w-20 self-stretch' : 'size-10 self-center'}
+        />
+      {/if}
+    </div>
     <!-- href is resolve()-built but the shallow-route click is intercepted above -->
     <!-- eslint-disable svelte/no-navigation-without-resolve -->
     <a

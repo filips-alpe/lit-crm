@@ -38,6 +38,7 @@ import {
   parseRecordListQuery,
   projectRecordRows,
 } from '$lib/records/listQuery';
+import { withPrimaryImages } from '$lib/server/files/primary';
 
 /** Most users offered by the creator/assignee filter selects. */
 const FILTER_USER_LIMIT = 500;
@@ -85,7 +86,7 @@ export const load: PageServerLoad = async (event) => {
   // Totals cover every matching record (all pages), from the list's own WHERE (LIT-22).
   const [result, totals] = await Promise.all([listRecords(options), listRecordTotals(options)]);
 
-  const rows = projectRecordRows(result.rows);
+  const rows = await withPrimaryImages(projectRecordRows(result.rows));
 
   const typeFilter = typeRow
     ? { id: typeRow.id, code: typeRow.code, color: typeRow.color, iconSeed: typeRow.iconSeed }
