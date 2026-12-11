@@ -221,6 +221,13 @@ describe('project history', () => {
     await prismaOwner.record.update({ where: { id: f.id }, data: { title: 'seeded.pdf' } });
     expect(await fileRows(w.alice.id)).toEqual(['INSERT:a.pdf:']);
   });
+
+  it('an owner-path delete of a project file deletes it, uncaptured', async () => {
+    const f = await addToProject(w.alice.id, 'a.pdf');
+    await prismaOwner.$executeRaw`DELETE FROM lit_record WHERE id = ${f.id}`;
+    expect(await prismaOwner.record.findUnique({ where: { id: f.id } })).toBeNull();
+    expect(await fileRows(w.alice.id)).toEqual(['INSERT:a.pdf:']);
+  });
 });
 
 describe('zip selection', () => {

@@ -2104,7 +2104,10 @@ async function ownerDeleteLinkOnly(
   if (!S.log.some((x) => x.entity === rid)) return;
   await c.query('reset role');
   await c.query(`select set_config('app.user_id', '', true)`);
-  await c.query(`delete from lit_record where id = $1`, [rid]);
+  // a BEFORE DELETE trigger returning NULL would cancel this silently and leave the row
+  // (20261211120000 fixed that for project files): the row must really be gone
+  const del = await c.query(`delete from lit_record where id = $1`, [rid]);
+  expect(`history: the owner delete of ${rid} removed the row`, del.rowCount === 1);
   for (const k of [...S.links].filter((x) => x.split('|')[1] === rid)) S.links.delete(k);
   // With no record row and no record any more, lit_history_hidden_at has nothing to infer the
   // state from and answers false (the README's limit on owner writes), so that is what the
