@@ -117,7 +117,6 @@ type R = {
   typeId: string;
   creatorId: string | null;
   assigneeId: string | null;
-  ownerId: string | null;
   recordId: string | null;
   sum: string | null;
   hours: string | null;
@@ -159,7 +158,7 @@ async function loadWorld(c: pg.Client): Promise<World> {
     ),
     projects: await q<P>(`select id, status::text, "creatorId","assigneeId" from lit_project`),
     records: await q<R>(
-      `select id, status::text, hidden, "typeId","creatorId","assigneeId","ownerId","recordId", sum::text, hours::text, total::text from lit_record`,
+      `select id, status::text, hidden, "typeId","creatorId","assigneeId","recordId", sum::text, hours::text, total::text from lit_record`,
     ),
     links: await q(`select "projectId","recordId" from lit_project_record`),
     mentions: await q(`select id, "sourceId", "entityId" from lit_record_mention`),
@@ -277,18 +276,11 @@ function buildOracle(w: World) {
     };
     if (!active) return e;
 
-    // Files (LIT-31, owner decision 2026-12-10) take this same rule applied to the file itself:
+    // Every record, files included (LIT-31, owner decision 2026-12-10), takes the same rule:
     // admin, its creator/assignee, grants by type/person/record/project and the projects it is
-    // linked to; a hidden file is an admin's alone. Its parent gives nothing.
+    // linked to; a hidden record is an admin's alone. A file's parent gives nothing, and
+    // `ownerId` is a plain field that gives nothing either (owner decision 2026-12-10).
     for (const r of w.records) {
-      if (r.ownerId && r.typeId !== FILE_TYPE) {
-        // owned (LIT-25): the owner alone, hidden or not, full write, amounts unmasked
-        if (r.ownerId === userId) {
-          e.recVisible.add(r.id);
-          e.recWritable.add(r.id);
-        }
-        continue;
-      }
       const imp = implicit(r);
       const vis = admin || (!r.hidden && (imp || matches(rd, r)));
       if (!vis) continue;
@@ -2618,12 +2610,6 @@ const MUTATIONS: Record<string, Mutation> = {
     fn: 'lit_project_history(text,bigint,int)',
     from: `AND (ok.adm OR ok.can_read)`,
     to: '',
-  },
-  // owner-only records (LIT-25): the link and mention policies lose their owner rule
-  'owner-links': {
-    fn: 'lit_record_owned_by_others()',
-    from: `WHERE r."ownerId" IS NOT NULL AND r."ownerId" IS DISTINCT FROM public.lit_current_user_id()`,
-    to: 'WHERE false',
   },
   // the capture trigger
   'noop-skip': { fn: capture, from: `IF ch IS NULL THEN RETURN NULL; END IF;`, to: '' },
