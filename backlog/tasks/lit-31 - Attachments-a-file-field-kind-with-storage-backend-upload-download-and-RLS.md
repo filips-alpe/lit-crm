@@ -4,7 +4,7 @@ title: 'Attachments: a file field kind with storage backend, upload, download an
 status: Done
 assignee: []
 created_date: '2026-11-20 15:53'
-updated_date: '2026-12-10 18:38'
+updated_date: '2026-12-11 07:24'
 labels:
   - itcrm
   - files
@@ -57,4 +57,6 @@ UI (BATON step 14): the attachments panel `RecordFiles.svelte` renders in place 
 2026-12-10 owner decision: the LIT-25 owner rule is REVERTED. lit_record.ownerId is a plain data field with no access meaning (no owner-only visibility, no hand-off, no owner-gated redact). Queued as BATON.md Order steps 1-10; decision-1 will be superseded by decision-2 (step 9).
 
 2026-12-10 owner decision: files use their OWN permissions like any record (normal arms in lit_record_ids: admin, creator/assignee, grants, linked projects). Supersedes the LIT-31 rule that a parented file is readable/writable exactly when its parent is. Assumption (owner may overturn before BATON step 3): parent access alone grants no file access. Queued as BATON.md steps 3, 7, 8, 9, 12.
+
+2026-12-10 reversal (decision-2): files no longer follow their parent. A file has its own permissions like any record (admin, creator/assignee, grants by type/person/record/project, linked projects); access to the parent gives nothing on its files. Attaching a file needs WRITE on the parent. Hidden files admin-only, gateway sees no file, no file on a file, no type change into/out of file, cascade delete kept. Migration 20261211100000_file_own_permissions; file history rows need read on the file itself.
 <!-- SECTION:NOTES:END -->

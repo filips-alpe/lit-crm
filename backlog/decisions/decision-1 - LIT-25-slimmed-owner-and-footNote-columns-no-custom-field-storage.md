@@ -4,6 +4,8 @@ title: 'LIT-25 slimmed: owner and footNote columns, no custom-field storage'
 date: '2026-12-09 15:03'
 status: accepted
 ---
+> Superseded in part by decision-2 (2026-12-10): `ownerId` is a plain field with no access meaning; the owner-only visibility, the hand-off and the owner consequences below no longer hold. The no-custom-field-storage, `footNote` and required-project parts stand.
+
 ## Context
 
 LIT-25 originally asked for unlimited custom fields per type, to represent the itcrm record (8 free-text fields, 3 user references, a required order). Two storage options were on the table: (A) a `fields` JSONB column keyed by layout field id, GIN-indexed for search; (B) more generic columns on `lit_record`. It also asked for a third user relation (a person) and a required-project layout option.
