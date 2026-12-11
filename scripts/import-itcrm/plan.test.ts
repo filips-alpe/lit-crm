@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptySnapshot, parseIdList, planImport, type Anomaly } from './plan';
 import { audit, base, data, filter, user } from './testSource';
+import { formatPlan } from './report';
 
 const kinds = (as: Anomaly[]) => as.map((a) => `${a.table}#${a.id ?? '-'} ${a.kind}`);
 
@@ -99,30 +100,16 @@ describe('planImport anomalies', () => {
     });
     expect(plan.templates).toBe(1);
     expect(plan.deadColumns).toEqual({ Hidden: 1, AdminEdit: 0, Noma: 1, Color: 1 });
-    // IDPerson 7 is not a user: no owner-only count for it.
-    expect(plan.ownerOnly).toEqual([]);
   });
 
-  it('counts owner-only records per person', () => {
+  it('reports no owner-only counts: IDPerson -> ownerId is a plain value', () => {
     const plan = planImport(
-      base({
-        users: [user(1, 'Admin'), user(2, 'Bob')],
-        data: [
-          data(1, { personId: 2 }),
-          data(2, { personId: 2 }),
-          data(3, { personId: 1 }),
-          data(4, { personId: 2, status: 0 }),
-          data(5, { personId: 2, status: 7 }),
-        ],
-      }),
+      base({ users: [user(1, 'Admin'), user(2, 'Bob')], data: [data(1, { personId: 2 })] }),
       emptySnapshot(),
       { admin: 'admin' },
     );
-    // Status 0 imports as INACTIVE (it counts); an unmapped status is skipped (it does not).
-    expect(plan.ownerOnly).toEqual([
-      { personId: 1, login: 'admin', records: 1 },
-      { personId: 2, login: 'bob', records: 3 },
-    ]);
+    expect(plan).not.toHaveProperty('ownerOnly');
+    expect(formatPlan(plan, { kind: 'sqlite', path: 'x.sqlite' })).not.toMatch(/owner/i);
   });
 
   it('checks Filters id lists and data_auditing rows', () => {

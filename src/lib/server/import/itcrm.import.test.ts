@@ -140,7 +140,7 @@ describe('importEntities on synthetic rows', () => {
     expect((await db.project.findUniqueOrThrow({ where: { code: 'P2' } })).status).toBe('INACTIVE');
     const p1 = await db.project.findUniqueOrThrow({ where: { code: 'P1' } });
 
-    // An owner-only record: IDPerson -> ownerId; the reminder person is the assignee.
+    // IDPerson -> ownerId as a plain value; the reminder person is the assignee.
     const rec = await db.record.findFirstOrThrow({
       where: { references: { has: 'itcrm:Data:1' } },
       include: { projects: true },

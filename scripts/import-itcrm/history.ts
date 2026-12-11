@@ -10,8 +10,8 @@
  *
  * What is written (the same shape the live capture trigger writes):
  *  - `lit_record` UPDATE rows: `changed` = the mapped columns, `data` = those values plus
- *    `ownerId` = the owner at that moment (the history door hides a period owned by someone
- *    else through it), replayed backwards from the record's current owner.
+ *    `ownerId` = its value at that moment (a plain field, it hides nothing), replayed
+ *    backwards from the record's current `ownerId`.
  *  - `lit_project_record` DELETE + INSERT rows for an IDOrder change (entityId = the record).
  *  - `lit_project` UPDATE rows for an Orders entry.
  * Every row also carries `itcrmHistory: "<Table>:<id>:<date key>[:del|:ins]"`, the marker that
@@ -389,7 +389,7 @@ function mapDataEntry(e: ChangeEntry, t: Transition | undefined, ids: HistoryIds
     switch (spec.kind) {
       case 'user': {
         if (spec.column === 'ownerId') {
-          // The owner decides who may see this period: never guess it.
+          // An ownerId that names an unknown login is never guessed.
           const before = t ? lit(t.before.personId) : login(f.old);
           const after = t ? lit(t.after.personId) : login(f.new);
           if (before === undefined || after === undefined)

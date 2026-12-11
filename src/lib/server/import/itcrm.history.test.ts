@@ -43,7 +43,7 @@ async function runAll(
 }
 
 /**
- * Record 1 (owned by Bob now) was Admin's until KEY2; record 2 has no owner and moved from
+ * Record 1 (ownerId Bob now) had ownerId Admin until KEY2; record 2 has no ownerId and moved from
  * project P1 to P2; project P1 was renamed.
  */
 function synthetic(): ItcrmSource {
@@ -142,21 +142,20 @@ describe('importHistory on synthetic rows', () => {
     await expectTriggersOn();
   });
 
-  it('shows the record history through the door, and hides the period someone else owned', async () => {
+  it('shows the whole record history through the door; ownerId hides no period', async () => {
     await runAll(synthetic());
     const bob = await db.user.findUniqueOrThrow({ where: { username: 'bob' } });
     const admin = await db.user.findUniqueOrThrow({ where: { username: 'admin' } });
     const r1 = await recordId(1);
 
-    const page = await runAs(bob.id, () => listRecordHistory(r1));
-    // Newest first; the KEY1 period (owned by Admin) is not Bob's to see.
+    const page = await runAs(admin.id, () => listRecordHistory(r1));
+    // Newest first; the ownerId change is an ordinary field change, the period before it shows.
     expect(page.entries.map((e) => [e.at, e.actorName, e.changed])).toEqual([
       ['2024-01-04T10:00:00.000Z', bob.name, ['title']],
       ['2024-01-03T10:00:00.000Z', admin.name, ['ownerId']],
+      ['2024-01-02T10:00:00.000Z', admin.name, ['title']],
     ]);
     expect(page.entries[0].values).toEqual({ title: 'T2' });
-    // Bob's record is nobody else's, admin included.
-    expect((await runAs(admin.id, () => listRecordHistory(r1))).entries).toEqual([]);
 
     const r2 = await recordId(2);
     const moved = await runAs(admin.id, () => listRecordHistory(r2));

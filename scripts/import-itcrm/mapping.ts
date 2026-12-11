@@ -225,7 +225,7 @@ export function filterSpec(f: ItcrmFilter): FilterSpec {
   }
   const persons = parseIdList(f.personIds).ids;
   if (persons.length)
-    issues.push('IDPerson has no /data list filter (records are owner-only); dropped');
+    issues.push('IDPerson has no /data list filter (there is no ownerId list filter); dropped');
   const operators = parseIdList(f.operatorIds).ids;
   if (operators.length > 1)
     issues.push(`IDOperator lists ${operators.length} users; the list filters on one; dropped`);

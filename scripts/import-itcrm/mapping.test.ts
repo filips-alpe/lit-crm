@@ -105,7 +105,7 @@ describe('recordColumns', () => {
 });
 
 describe('templateSnapshot', () => {
-  it('keeps the non-amount layout columns and never the owner or the amounts', () => {
+  it('keeps the non-amount layout columns and never ownerId or the amounts', () => {
     const d = data(7, {
       textOrder: 'Tpl',
       sum: 5,

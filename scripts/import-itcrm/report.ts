@@ -53,10 +53,6 @@ export function formatPlan(
     .map(([col, n]) => `${col} ${n}`)
     .join(', ');
   out.push(`Skipped dead Data columns (rows with a value): ${dead}`);
-  out.push('', 'Records that become owner-only (IDPerson -> ownerId), per person:');
-  if (!plan.ownerOnly.length) out.push('  none');
-  for (const o of plan.ownerOnly)
-    out.push(`  #${o.personId} ${o.login ?? '(user not imported)'}: ${o.records}`);
   out.push('', `Anomalies (${plan.anomalies.length}):`);
   if (!plan.anomalies.length) out.push('  none');
   for (const a of plan.anomalies)

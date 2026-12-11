@@ -71,16 +71,6 @@ describe.skipIf(!present)('itcrm dev fixture dry run', () => {
     expect(plan.anomalies.filter((a) => a.kind === 'unmapped-status')).toEqual([]);
   });
 
-  it('reports owner-only records per person', () => {
-    const imported = source.data.filter(
-      (d) => [1, 0, -1, 10].includes(d.status) && d.personId !== 0,
-    );
-    expect(plan.ownerOnly.reduce((n, o) => n + o.records, 0)).toBe(imported.length);
-    for (const o of plan.ownerOnly) {
-      expect(o.login).toBe(source.users.find((u) => u.id === o.personId)?.login.toLowerCase());
-    }
-  });
-
   it('lists the dead tables it skips', () => {
     const skipped = new Map(source.skippedTables.map((s) => [s.table.toLowerCase(), s]));
     for (const t of [
@@ -116,6 +106,6 @@ describe.skipIf(!present)('itcrm dev fixture dry run', () => {
     const text = formatPlan(plan, { kind: 'sqlite', path: 'itcrm.sqlite' });
     expect(text).toMatch(/nothing was written/);
     expect(text).toMatch(/^Users\s+6\s+6\s+0\s+0$/m);
-    expect(text).toMatch(/owner-only/);
+    expect(text).not.toMatch(/owner-only/);
   });
 });

@@ -74,7 +74,7 @@ test.describe('itcrm import (LIT-35)', () => {
     await expect(page.getByText(GALA_TITLE).first()).toBeVisible();
   });
 
-  test('an imported record shows its mapped fields; IDPerson makes it owner-only', async ({
+  test('an imported record shows its mapped fields; IDPerson is a plain ownerId', async ({
     page,
     db,
   }) => {
@@ -88,12 +88,12 @@ test.describe('itcrm import (LIT-35)', () => {
     await expect(field(page, 'PlaceDone')).toHaveValue('Grand Ballroom, Riverside Hotel');
     await expect(field(page, 'IDDoc')).toHaveValue('gala-centerpiece');
 
-    // John's record (IDPerson 2) is his alone: John reads it, Alice (admin) gets a 404.
+    // John's record (IDPerson 2): ownerId holds John and hides nothing, Alice (admin) reads it.
+    const john = await db.user.findUniqueOrThrow({ where: { username: 'john' } });
     const johns = await db.record.findFirstOrThrow({
       where: { unit: 'greenleaf-plant-care-apr' },
     });
-    expect((await page.goto(`/data/${johns.id}`))?.status()).toBe(404);
-    await loginAs(page, 'john');
+    expect(johns.ownerId).toBe(john.id);
     expect((await page.goto(`/data/${johns.id}`))?.status()).toBe(200);
     await expect(field(page, 'PlaceDone')).toHaveValue('Greenleaf Corp, 100 Oak Ave');
   });

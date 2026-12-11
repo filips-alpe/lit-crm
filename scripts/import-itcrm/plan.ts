@@ -50,12 +50,6 @@ export interface TablePlan {
   note?: string;
 }
 
-export interface OwnerOnly {
-  personId: number;
-  login: string | null;
-  records: number;
-}
-
 /** The source rows a real import writes (everything the plan does not skip). */
 export interface ImportedIds {
   /** itcrm user id -> lower-case username. */
@@ -71,8 +65,6 @@ export interface ImportPlan {
   tables: TablePlan[];
   imported: ImportedIds;
   anomalies: Anomaly[];
-  /** IDPerson -> ownerId: records that become visible to that person alone, per person. */
-  ownerOnly: OwnerOnly[];
   /** Templates (Data Status 10) among the records that would be imported. */
   templates: number;
   skippedTables: ItcrmSource['skippedTables'];
@@ -279,7 +271,6 @@ export function planImport(
   // Data -> records, matched on their itcrm reference.
   const dataIds = new Set(src.data.map((d) => d.id));
   const deadColumns = { Hidden: 0, AdminEdit: 0, Noma: 0, Color: 0 };
-  const owners = new Map<number, number>();
   const importedData = new Map<number, MappedStatus>();
   let dCreate = 0;
   let dUpdate = 0;
@@ -338,8 +329,6 @@ export function planImport(
     }
     importedData.set(d.id, status);
     if (status === 'TEMPLATE') templates++;
-    if (d.personId !== 0 && userIds.has(d.personId))
-      owners.set(d.personId, (owners.get(d.personId) ?? 0) + 1);
     if (target.references.has(itcrmRef('Data', d.id))) dUpdate++;
     else dCreate++;
   }
@@ -408,14 +397,6 @@ export function planImport(
     note: 'imported as annotations on row images with --files, see Files',
   });
 
-  const ownerOnly = [...owners.entries()]
-    .map(([personId, records]) => ({
-      personId,
-      login: importedUsers.get(personId) ?? null,
-      records,
-    }))
-    .sort((a, b) => a.personId - b.personId);
-
   return {
     tables,
     imported: {
@@ -426,7 +407,6 @@ export function planImport(
       filters: importedFilters,
     },
     anomalies,
-    ownerOnly,
     templates,
     skippedTables: src.skippedTables,
     missingTables: src.missingTables,
