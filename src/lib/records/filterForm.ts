@@ -1,5 +1,4 @@
 import { AMOUNT_COLUMNS } from '$lib/fields/amounts';
-import { HANDED_TO_PARAM } from './handOff';
 import { TEXT_FILTER_COLUMNS, TEXT_PARAM_PREFIX, type RecordListFilters } from './listQuery';
 
 /** URL params the search box owns. */
@@ -16,9 +15,8 @@ export const PANEL_PARAMS: readonly string[] = [
   ...AMOUNT_COLUMNS.flatMap((c) => [c, `${c}.min`, `${c}.max`]),
 ];
 
-/** Params never carried over by a filter change: paging restarts and a one-off
- *  notice is not repeated. */
-const TRANSIENT_PARAMS = ['page', HANDED_TO_PARAM];
+/** Params never carried over by a filter change: paging restarts. */
+const TRANSIENT_PARAMS = ['page'];
 
 /** The current URL's params a GET form must resend as hidden inputs so that
  *  submitting it only replaces the params the form owns. */

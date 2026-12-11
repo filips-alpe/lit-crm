@@ -83,7 +83,7 @@ function searchWordClause(word: string, ctx: RecordWhereContext): Record<string,
 /**
  * The one WHERE every view of the record list shares: the list page, the
  * `/data/records` endpoint, the prev/next neighbours and (LIT-22) the totals, so
- * they can never drift apart. Visibility (RLS, owned records) is the database's
+ * they can never drift apart. Visibility (RLS, hidden records) is the database's
  * job and is not repeated here.
  */
 export function recordListWhere(

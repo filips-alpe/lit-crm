@@ -17,7 +17,7 @@ import { createRecord } from './records';
 // Record templates (LIT-29) are ordinary records of the built-in, system `record-template`
 // type: label in `title`, the snapshot JSON in `text`, the amounts the target layout writes in
 // the record's own sum / hours / total (so the amount door masks them). No table and no policy
-// of their own: private to the creator, shared by grants, owner rule unchanged.
+// of their own: private to the creator, shared by grants.
 
 /** The built-in type is missing (its migration did not run, or it was removed). */
 export class TemplateTypeMissingError extends Error {

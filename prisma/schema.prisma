@@ -99,7 +99,7 @@ model Record {
   creatorId  String?
   assignee   User?           @relation(name: "RecordAssignee", fields: [assigneeId], references: [id])
   assigneeId String?
-  // LIT-25: a record with an owner is visible to that user alone (no admin bypass).
+  // A plain person field (imported from itcrm IDPerson); it gives no access.
   owner      User?           @relation(name: "Owner", fields: [ownerId], references: [id])
   ownerId    String?
   projects   ProjectRecord[]

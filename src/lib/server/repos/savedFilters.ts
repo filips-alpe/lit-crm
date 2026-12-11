@@ -14,7 +14,7 @@ import { createRecord, deactivateRecord, restoreRecord, updateRecord } from './r
 // Saved filters (LIT-21) are ordinary records of the built-in, system `saved-filter` type:
 // name in `title`, the serialised /data query in `text`. No table, no policy of their own:
 // a saved filter is private to its creator, shared through a normal grant (e.g. a group's
-// READ grant on the record), seen by admins, and an owned one (LIT-25) by its owner alone.
+// READ grant on the record) and seen by admins.
 
 /** The built-in type is missing (its migration did not run, or it was removed). */
 export class SavedFilterTypeMissingError extends Error {

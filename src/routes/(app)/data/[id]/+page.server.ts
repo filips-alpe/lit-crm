@@ -34,7 +34,6 @@ import { RecordConflictError, recordVersion, type RecordFields } from '$lib/reco
 import type { RecordConflictMessage } from '$lib/forms/conflict';
 import { applySchedule } from '$lib/server/forms/scheduleErrors';
 import * as m from '$lib/paraglide/messages.js';
-import { handedOffLocation } from '$lib/records/handOff';
 import { saveTemplate, TemplateLabelError, TemplateTargetError } from '$lib/server/repos/templates';
 
 function parseLayout(raw: unknown): FormLayout {
@@ -169,9 +168,8 @@ export const actions: Actions = {
       return fail(400, { form });
     }
 
-    let written;
     try {
-      written = await updateRecord(
+      await updateRecord(
         record.id,
         { ...saveInput, projectIds },
         { expectedVersion, base: parseBase(meta._base) },
@@ -197,9 +195,6 @@ export const actions: Actions = {
       if (!applyInvalidDateError(form, err)) throw err;
       return fail(400, { form });
     }
-    // Handed to someone else (LIT-25): the writer cannot read it any more, so leave for the list.
-    if ('handedOff' in written && saveInput.ownerId)
-      redirect(303, handedOffLocation(saveInput.ownerId));
     // Hand back the record as stored now (a merge may have pulled in someone else's changes),
     // with its new version, so the next save is checked against what the editor sees.
     const fresh = (await getRecordById(record.id)) ?? record;

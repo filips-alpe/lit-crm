@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
@@ -18,7 +18,6 @@ import { applyInvalidDateError, applyRecordRelationErrors } from '$lib/server/fo
 import { ForbiddenError } from '$lib/server/db/errors';
 import * as m from '$lib/paraglide/messages.js';
 import { applySchedule } from '$lib/server/forms/scheduleErrors';
-import { handedOffLocation } from '$lib/records/handOff';
 import { listTemplatesForType, TemplateTypeMissingError } from '$lib/server/repos/templates';
 import { templatePrefill } from '$lib/records/templates';
 import { resolveUserOptions } from '$lib/server/repos/users';
@@ -158,8 +157,6 @@ export const actions: Actions = {
       if (!applyInvalidDateError(form, err)) throw err;
       return fail(400, { form });
     }
-    // Handed to someone else (LIT-25): the writer cannot open it, so leave for the list.
-    if ('handedOff' in saved && ownerId) redirect(303, handedOffLocation(ownerId));
     return message(form, { saved });
   },
 };

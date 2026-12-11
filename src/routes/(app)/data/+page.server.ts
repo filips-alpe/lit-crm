@@ -13,7 +13,6 @@ import { listTypes } from '$lib/server/repos/types';
 import { resolveListTypes } from '$lib/server/recordListTypes';
 import { resolveUserOptions, searchUserOptions } from '$lib/server/repos/users';
 import { listProjectOptions } from '$lib/server/repos/projects';
-import { HANDED_TO_PARAM } from '$lib/records/handOff';
 import { savedFilterQuery } from '$lib/records/savedFilters';
 import { loadReminderStrip } from '$lib/server/reminders';
 import {
@@ -51,16 +50,12 @@ export const load: PageServerLoad = async (event) => {
   const rawView = url.searchParams.get('view');
   const view = rawView === 'grid' || rawView === 'table' ? rawView : 'list';
 
-  // Set by a save that handed a record to another owner (LIT-25): name them in a notice.
-  const handedToId = url.searchParams.get(HANDED_TO_PARAM);
-
   // People named by the creator/assignee filters stay selectable even if inactive.
   const filterUserIds = [query.creatorId, query.assigneeId].filter((id): id is string => !!id);
 
   const [
     { typeRow, typeIds },
     allTypes,
-    handedToUsers,
     projectOptions,
     activeUsers,
     filterUsers,
@@ -69,7 +64,6 @@ export const load: PageServerLoad = async (event) => {
   ] = await Promise.all([
     resolveListTypes(query),
     listTypes(),
-    handedToId ? resolveUserOptions([handedToId]) : Promise.resolve([]),
     listProjectOptions(),
     searchUserOptions({ limit: FILTER_USER_LIMIT }),
     resolveUserOptions(filterUserIds),
@@ -80,7 +74,6 @@ export const load: PageServerLoad = async (event) => {
     ...activeUsers,
     ...filterUsers.filter((u) => !activeUsers.some((a) => a.id === u.id)),
   ];
-  const handedTo = handedToId ? { name: handedToUsers[0]?.name ?? null } : null;
 
   const options = listRecordsOptions(query, typeIds);
   // Totals cover every matching record (all pages), from the list's own WHERE (LIT-22).
@@ -116,7 +109,6 @@ export const load: PageServerLoad = async (event) => {
     userOptions,
     // The parsed URL state, echoed back so infinite scroll asks for the same list.
     query: { ...query, typeIds },
-    handedTo,
     // LIT-21: the picker links to each saved query; the current one is what "save" stores.
     savedFilters: saved.map((f) => ({ id: f.id, name: f.name, query: f.query })),
     currentQuery: savedFilterQuery(url.searchParams),

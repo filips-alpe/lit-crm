@@ -12,9 +12,9 @@ import { parseRecordListQuery } from './listQuery';
 const url = (qs: string) => new URL(`http://localhost/data?${qs}`);
 
 describe('keptParams', () => {
-  it('keeps everything but the owned params, the page and the hand-off notice', () => {
+  it('keeps everything but the owned params and the page', () => {
     const kept = keptParams(
-      url('q=x&page=3&handedTo=u1&view=grid&type=a&type=b&sum.min=1&period=today'),
+      url('q=x&page=3&view=grid&type=a&type=b&sum.min=1&period=today'),
       PANEL_PARAMS,
     );
     expect(kept).toEqual([

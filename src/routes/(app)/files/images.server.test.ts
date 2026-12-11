@@ -112,6 +112,19 @@ describe('primary image', () => {
     expect((await fileOf(await pin(w.alice.id, b.id, '', 'DELETE'))).primary).toBe(false);
   });
 
+  it('pins even when a pinned sibling is not writable for the pinner: that sibling keeps its pin', async () => {
+    const [a, b] = await attach(w.alice.id, w.r1.id, [await png('a.png'), await png('b.png')]);
+    expect((await pin(w.alice.id, a.id)).status).toBe(200);
+    // A file has its own permissions: make `a` bob's, readable by alice through a READ grant only.
+    await prismaOwner.record.update({ where: { id: a.id }, data: { creatorId: w.bob.id } });
+    await prismaOwner.grant.create({ data: { userId: w.alice.id, recordId: a.id, level: 'READ' } });
+    const res = await pin(w.alice.id, b.id);
+    expect(res.status).toBe(200);
+    expect((await fileOf(res)).primary).toBe(true);
+    const stored = await prismaOwner.record.findUniqueOrThrow({ where: { id: a.id } });
+    expect(JSON.parse(stored.text ?? '{}').primary).toBe(true);
+  });
+
   it('primaryImages: the pinned image, else the oldest active image, never a non-image', async () => {
     const [doc, a, b] = await attach(w.alice.id, w.r1.id, [
       pdf(),

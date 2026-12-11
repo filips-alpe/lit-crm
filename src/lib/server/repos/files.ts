@@ -31,8 +31,10 @@ import {
 // Files (LIT-31/32/33) are records of the built-in, system `file` type: `recordId` = the parent
 // record (an attachment) or null with one project link (a project file); `title` = the
 // sanitised filename; `unit` = the mime type; `references` = `storage:<key>`; `text` = the
-// metadata JSON (see $lib/files/meta). Who may see or change one is decided by the database
-// (a parented file follows its parent, a project file its project); this module never widens it.
+// metadata JSON (see $lib/files/meta). Who may see or change one is decided by the database:
+// a file has its own permissions like any record (admin, its creator/assignee, grants, the
+// projects it is linked to); reading or writing the parent gives none. Attaching a file needs
+// write on the parent. This module never widens it.
 
 export const FILE_TYPE_CODE = 'file';
 
@@ -286,8 +288,8 @@ export async function purgeFile(id: string): Promise<void> {
 }
 
 /**
- * Rename a file (LIT-32): the name is sanitised like an upload's; needs WRITE on the file (an
- * attachment: on its parent; a project file: on the file record), version-guarded when given.
+ * Rename a file (LIT-32): the name is sanitised like an upload's; needs WRITE on the file record
+ * itself, version-guarded when given.
  */
 export async function renameFile(
   id: string,
@@ -316,8 +318,7 @@ export interface ProjectFileEntry {
 /**
  * A project's Files tab (LIT-32): its own files (`status` as in {@link listFiles}) followed by
  * the active attachments of the active records linked to it, each with its record. Only what
- * the acting user may read is listed (the database decides: an attachment follows its parent,
- * a project file its project). A project the user cannot read is {@link FileNotFoundError}.
+ * the acting user may read is listed (the database decides from each file's own permissions). A project the user cannot read is {@link FileNotFoundError}.
  */
 export async function listProjectFiles(
   projectId: string,
@@ -388,8 +389,7 @@ export async function projectZipSelection(
 
 // ---- LIT-33: primary image and annotations ------------------------------------------------
 // Both live in the file record's metadata (`text`), so RLS, the version guard and history are
-// the file record's: a write needs WRITE on the file, which for an attachment is WRITE on its
-// parent. Only raster images (those with a thumbnail and dimensions) take either.
+// the file record's: a write needs WRITE on the file itself. Only raster images (those with a thumbnail and dimensions) take either.
 
 /** A file that can be pinned or annotated: a raster image with known dimensions. */
 export function isAnnotatableImage(meta: FileMeta | null): meta is FileMeta & {
@@ -417,7 +417,8 @@ async function writeMeta(
 
 /**
  * Pin (or unpin) an attachment as its record's primary image. Pinning unpins the record's other
- * files, so at most one is pinned; with none pinned the oldest active image is the primary.
+ * files the acting user may write (a file has its own permissions, so a sibling they cannot
+ * write keeps its pin); with none pinned the oldest active image is the primary.
  */
 export async function setPrimaryFile(
   id: string,
@@ -430,9 +431,12 @@ export async function setPrimaryFile(
   delete rest.primary;
   const updated = await writeMeta(id, primary ? { ...rest, primary: true } : rest, options);
   if (primary) {
-    const siblings = await listFiles({ parentId: file.parentId }, { status: 'all' });
+    const siblings = (await listFiles({ parentId: file.parentId }, { status: 'all' })).filter(
+      (sib): sib is FileRecord & { meta: FileMeta } => sib.id !== id && !!sib.meta?.primary,
+    );
+    const access = await recordAccess(siblings.map((sib) => sib.id));
     for (const sib of siblings) {
-      if (sib.id === id || !sib.meta?.primary) continue;
+      if (!access.get(sib.id)?.canWrite) continue;
       const sibRest: FileMeta = { ...sib.meta };
       delete sibRest.primary;
       await updateRecord(sib.id, { text: serializeFileMeta(sibRest) });

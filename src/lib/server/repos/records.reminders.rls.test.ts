@@ -7,7 +7,7 @@ import { listRecords, listReminders } from './records';
 // LIT-28 reminders strip under RLS (see makeWorld for the base world). All made by alice:
 //   S1 dora 2026-01-01   S2 dora 2026-03-01   S3 bob 2026-02-01   S4 nobody 2026-04-01
 //   SI inactive, dora, 2025-01-01   SY a system type, dora, 2024-01-01
-//   SO owned by bob, dora, 2023-01-01   (R1 has no start)
+//   SO bob's (ownerId alice), dora, 2023-01-01   (R1 has no start)
 let w: World;
 let ids: Record<'s1' | 's2' | 's3' | 's4' | 'si' | 'sy' | 'so', string>;
 const d = (iso: string) => new Date(`${iso}T09:00:00Z`);

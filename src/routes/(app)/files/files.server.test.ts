@@ -202,22 +202,21 @@ describe('GET /files/[id]', () => {
     expect(f.thumbnail).toBe(false);
   });
 
-  it('is 404 for a file the user cannot read, for a missing file and for a hidden parent', async () => {
+  it('is 404 for a file the user cannot read and for a missing file', async () => {
     const [f] = await attach(w.alice.id, w.r1.id, [pdf()]);
     expect((await download(w.bob.id, f.id)).status).toBe(404);
     expect((await download(w.alice.id, 'no-such-file')).status).toBe(404);
+  });
 
-    // A file under a hidden record follows its parent: only the owner's admin reads it.
-    const hidden = await prismaOwner.record.create({
-      data: {
-        typeId: 'lit-type-file',
-        recordId: w.rh.id,
-        title: 'h.pdf',
-        unit: 'application/pdf',
-        references: [],
-        creatorId: w.alice.id,
-      },
-    });
+  it("decides by the file's own hidden flag, not its parent's", async () => {
+    // A file under a hidden record keeps its own permissions: its creator still reads it.
+    const [underHidden] = await attach(w.alice.id, w.r1.id, [pdf()]);
+    await prismaOwner.record.update({ where: { id: underHidden.id }, data: { recordId: w.rh.id } });
+    expect((await download(w.alice.id, underHidden.id)).status).toBe(200);
+
+    // A hidden file is admin-only, even for its creator who reads the parent.
+    const [hidden] = await attach(w.alice.id, w.r1.id, [pdf()]);
+    await prismaOwner.record.update({ where: { id: hidden.id }, data: { hidden: true } });
     expect((await download(w.alice.id, hidden.id)).status).toBe(404);
   });
 

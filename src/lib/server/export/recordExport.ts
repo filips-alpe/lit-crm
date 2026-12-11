@@ -24,7 +24,7 @@ export { EXPORT_ROW_CAP };
 /**
  * LIT-27: the record source of a list export. One parsed `/data` query in, the columns
  * and a lazy stream of rows out: the same WHERE and order as the list, read in keyset
- * pages through the scoped client (RLS, hidden and owned records, the amounts door).
+ * pages through the scoped client (RLS, hidden records, the amounts door).
  * Format writers (CSV, XLSX) only turn its cells into bytes; LIT-17 can reuse it.
  */
 

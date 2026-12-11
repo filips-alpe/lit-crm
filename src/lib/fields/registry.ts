@@ -179,8 +179,8 @@ export const FIELD_TYPES: Record<FieldKind, FieldType> = {
   },
   user: {
     kind: 'user',
-    // Foreign-key columns on Record that point at a User. `ownerId` (LIT-25) makes the
-    // record visible to that user alone.
+    // Foreign-key columns on Record that point at a User. `ownerId` is a plain person
+    // field: it gives no access.
     columns: ['creatorId', 'assigneeId', 'ownerId'],
     format: formatRelation,
     schema: () => z.string().max(FIELD_LIMITS.id),
