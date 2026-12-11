@@ -277,9 +277,11 @@ function buildOracle(w: World) {
     };
     if (!active) return e;
 
+    // Files (LIT-31, owner decision 2026-12-10) take this same rule applied to the file itself:
+    // admin, its creator/assignee, grants by type/person/record/project and the projects it is
+    // linked to; a hidden file is an admin's alone. Its parent gives nothing.
     for (const r of w.records) {
-      if (r.typeId === FILE_TYPE) continue; // files: second pass, below
-      if (r.ownerId) {
+      if (r.ownerId && r.typeId !== FILE_TYPE) {
         // owned (LIT-25): the owner alone, hidden or not, full write, amounts unmasked
         if (r.ownerId === userId) {
           e.recVisible.add(r.id);
@@ -308,30 +310,6 @@ function buildOracle(w: World) {
       );
     };
     e.linkable = linkable;
-    // files (LIT-31). Their own creator, assignee, grants and owner give nothing. A hidden file
-    // is an admin's alone. With a parent: exactly the parent's read / write / amounts. Without:
-    // linked -> read when one of its projects is visible, write when one is linkable (never
-    // masked: a project file has no amounts of its own); unlinked -> its creator's (and admin's).
-    for (const f of w.records) {
-      if (f.typeId !== FILE_TYPE || (f.hidden && !admin)) continue;
-      let vis: boolean, wri: boolean, masked: boolean;
-      if (f.recordId !== null) {
-        vis = e.recVisible.has(f.recordId);
-        wri = e.recWritable.has(f.recordId);
-        masked = e.recMasked.has(f.recordId);
-      } else {
-        const pids = projsOfRecord.get(f.id) ?? [];
-        if (pids.length) {
-          vis = pids.some((p) => e.projVisible.has(p));
-          wri = pids.some(linkable);
-        } else vis = wri = admin || f.creatorId === userId;
-        masked = false;
-      }
-      if (!vis) continue;
-      e.recVisible.add(f.id);
-      if (wri) e.recWritable.add(f.id);
-      if (masked) e.recMasked.add(f.id);
-    }
     for (const l of w.links) {
       const k = `${l.projectId}|${l.recordId}`;
       if (e.recVisible.has(l.recordId) && e.projVisible.has(l.projectId)) e.linkVisible.add(k);
@@ -2009,8 +1987,13 @@ async function historyWorkload(
   }
 
   // (g) attachments (LIT-31): renames and status changes of a file with a parent show in the
-  // parent's history; a file or parent hidden at the time makes the row an admin's alone.
+  // parent's history to readers of the file itself; a file or parent hidden at the time makes
+  // the row an admin's alone.
   // (h) a record deleted together with its attachments (hidden ones included).
+  const split = (pid: string, fid: string) => {
+    const rs = readers(pid);
+    return rs.some((e) => e.recVisible.has(fid)) && rs.some((e) => !e.recVisible.has(fid));
+  };
   const withFiles = (anyHidden: boolean) => {
     const files = [...S.rows.values()].filter(
       (f) => f.typeId === FILE_TYPE && f.recordId !== null && (anyHidden || f.hidden === false),
@@ -2027,10 +2010,15 @@ async function historyWorkload(
       )
       .sort();
     if (!cands.length) return undefined;
-    const best = Math.max(...cands.map((id) => readers(id).length));
+    // prefer a parent with a file some of its readers may read and some may not, so the file's
+    // own rule (not the parent's) decides what each reader gets
+    const score = (id: string) =>
+      readers(id).length +
+      (files.some((f) => f.recordId === id && split(id, f.id as string)) ? 1000 : 0);
+    const best = Math.max(...cands.map(score));
     const id = pick(
       rng,
-      cands.filter((x) => readers(x).length === best),
+      cands.filter((x) => score(x) === best),
     );
     used.add(id);
     S.forced.add(id);
@@ -2039,9 +2027,10 @@ async function historyWorkload(
   const rg = withFiles(false);
   if (rg) {
     const a = adm();
-    const f = [...S.rows.values()].find(
-      (x) => x.typeId === FILE_TYPE && x.recordId === rg && x.hidden === false,
-    )!.id as string;
+    const fs = [...S.rows.values()]
+      .filter((x) => x.typeId === FILE_TYPE && x.recordId === rg && x.hidden === false)
+      .map((x) => x.id as string);
+    const f = fs.find((x) => split(rg, x)) ?? fs[0];
     const frow = S.rows.get(f)!;
     must('rename an attachment', await upd(a, f, { title: val() }));
     must('save an attachment with the same name', await upd(a, f, { title: frow.title }));
@@ -2056,7 +2045,13 @@ async function historyWorkload(
     must('rename an attachment of a hidden parent', await upd(a, f, { title: val() }));
     must('un-hide the parent', await upd(a, rg, { hidden: false }));
     must('rename an attachment again', await upd(a, f, { title: val() }));
-    must('purge an attachment', await delRec(a, f));
+    // f stays: its rows are read by the readers of f (a purged file's rows are the admin's
+    // alone, which would hide the rules above). A sibling, if any, is renamed and purged.
+    const sib = fs.find((x) => x !== f);
+    if (sib) {
+      must('rename a sibling attachment', await upd(a, sib, { title: val() }));
+      must('purge an attachment', await delRec(a, sib));
+    }
   }
   const rh = withFiles(true);
   if (rh) must('delete a record with attachments', await delRec(adm(), rh));
@@ -2152,8 +2147,9 @@ function expectedHistory(S: HState, e: Expected, rid: string): string[][] {
       return canonRow(en.table, en.action, en.data, ch, en.actor, recKeep);
     }
     if (en.table === 'lit_record_file') {
-      // an attachment event: the parent's rules, nothing while the file or its parent was
-      // hidden, and only the file id, name and status
+      // an attachment event: only for a reader of the file itself (a purged file: admin only),
+      // nothing while the file or its parent was hidden, and only the file id, name and status
+      if (!e.recVisible.has(en.data.fileId as string)) return null;
       if (en.data.hidden === true || en.hiddenAtWrite) return null;
       return canonRow(en.table, en.action, en.data, en.changed, en.actor, FILE_KEEP);
     }
@@ -2530,6 +2526,7 @@ const door = 'lit_record_history(text,bigint,int)';
 const hiddenAt = 'lit_history_hidden_at(text,bigint)';
 const redactFn = 'lit_history_redact(text,text[])';
 const capture = 'lit_capture_history()';
+const recordIds = 'lit_record_ids(text)';
 const MUTATIONS: Record<string, Mutation> = {
   // the read door
   'hidden-data': { fn: door, from: `COALESCE((h.data ->> 'hidden')::boolean, false)`, to: 'false' },
@@ -2554,15 +2551,21 @@ const MUTATIONS: Record<string, Mutation> = {
   'columns-allow-list': { fn: door, from: `WHERE e.key = ANY(cols.allowed)`, to: 'WHERE true' },
   'can-read': { fn: door, from: `AND (ok.adm OR ok.can_read)`, to: '' },
   'before-id': { fn: door, from: `AND (before_id IS NULL OR h.id < before_id)`, to: '' },
-  // attachment rows of the door and their capture (LIT-31)
+  // attachment rows of the door and their capture (LIT-31): a file row needs read on the file
+  // itself (its parent gives nothing), and nothing from while the file or its parent was hidden
+  'file-read': {
+    fn: door,
+    from: `OR (h.data ->> 'fileId' IN (SELECT public.lit_record_ids('read'))`,
+    to: 'OR (true',
+  },
   'file-hidden-self': {
     fn: door,
-    from: `OR (NOT COALESCE((h.data ->> 'hidden')::boolean, false) AND NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
-    to: `OR (NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
+    from: `AND NOT COALESCE((h.data ->> 'hidden')::boolean, false)\n`,
+    to: '\n',
   },
   'file-hidden-parent': {
     fn: door,
-    from: `false) AND NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
+    from: `false)\n               AND NOT public.lit_history_hidden_at(h."entityId", h.id)))`,
     to: `false)))`,
   },
   'file-columns': {
@@ -2574,6 +2577,41 @@ const MUTATIONS: Record<string, Mutation> = {
     fn: 'lit_capture_file_history()',
     from: `IF cardinality(ch) = 0 THEN RETURN NULL; END IF;`,
     to: '',
+  },
+  // the record arms of lit_record_ids, one removed at a time. Files (LIT-31) have no arm of
+  // their own: these are their doors as much as any record's, the parent being none of them.
+  'arm-creator': {
+    fn: recordIds,
+    from: `WHERE NOT r.hidden AND r."creatorId" = me.id`,
+    to: 'WHERE false',
+  },
+  'arm-assignee': {
+    fn: recordIds,
+    from: `WHERE NOT r.hidden AND r."assigneeId" = me.id`,
+    to: 'WHERE false',
+  },
+  'arm-project-creator': {
+    fn: recordIds,
+    from: `WHERE p."creatorId" = me.id AND pr."projectId" = p.id`,
+    to: 'WHERE false',
+  },
+  'arm-project-assignee': {
+    fn: recordIds,
+    from: `WHERE p."assigneeId" = me.id AND pr."projectId" = p.id`,
+    to: 'WHERE false',
+  },
+  'arm-grant-type': { fn: recordIds, from: `ON r."typeId" = g."typeId"`, to: 'ON false' },
+  'arm-grant-person': { fn: recordIds, from: `ON r."creatorId" = g."personId"`, to: 'ON false' },
+  'arm-grant-assignee': {
+    fn: recordIds,
+    from: `ON r."assigneeId" = g."personId"`,
+    to: 'ON false',
+  },
+  'arm-grant-record': { fn: recordIds, from: `ON r.id = g."recordId"`, to: 'ON false' },
+  'arm-grant-project': {
+    fn: recordIds,
+    from: `ON pr."projectId" = g."projectId"`,
+    to: 'ON false',
   },
   // the project door (LIT-20)
   'project-can-read': {
