@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from './fixtures';
 import type { PrismaClient } from '../generated/prisma/client';
 
-// LIT-31 attachments. Fixture (prisma/seed.ts): alice is the admin, bob is not. A record owned
-// by alice (LIT-25 owner rule) is invisible to bob, and so are its files.
+// LIT-31 attachments. Fixture (prisma/seed.ts): alice is the admin, bob is not. A file has its
+// own permissions: reading its parent record gives nothing on the file.
 
 // A valid 1x1 PNG, so the server makes a thumbnail.
 const PNG = Buffer.from(
@@ -36,19 +36,21 @@ async function makeType(db: PrismaClient) {
 }
 
 test.describe('attachments (LIT-31)', () => {
-  test('upload several, download one; a restricted user gets 404 for the files', async ({
+  test('upload several, download one; a parent-only reader gets 404 for the files', async ({
     page,
     db,
   }) => {
     const type = await makeType(db);
-    const alice = await db.user.findUniqueOrThrow({ where: { username: 'alice' } });
+    const [alice, bob] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { username: 'alice' } }),
+      db.user.findUniqueOrThrow({ where: { username: 'bob' } }),
+    ]);
     const rec = await db.record.create({
       data: {
         typeId: type.id,
         title: `att-${Date.now()}`,
         creatorId: alice.id,
         assigneeId: alice.id,
-        ownerId: alice.id,
       },
     });
 
@@ -89,11 +91,26 @@ test.describe('attachments (LIT-31)', () => {
     expect(ok.headers()['x-content-type-options']).toBe('nosniff');
     expect(ok.headers()['content-disposition']).toMatch(/^attachment/);
 
-    // bob cannot read alice's owned record: its files and thumbnails are 404, not 403.
+    // bob cannot read alice's record: its files and thumbnails are 404, not 403.
     await loginAs(page, 'bob');
     for (const url of [`/files/${txt.id}`, `/files/${png.id}/thumb`, `/data/${rec.id}/files`]) {
       expect((await page.request.get(url)).status(), url).toBe(404);
     }
     expect((await page.request.delete(`/files/${txt.id}`)).status()).toBe(404);
+
+    // A READ grant on the parent lets bob open the record, not its files.
+    await db.grant.create({ data: { userId: bob.id, recordId: rec.id, level: 'READ' } });
+    expect((await page.goto(`/data/${rec.id}`))?.status()).toBe(200);
+    const listed = await page.request.get(`/data/${rec.id}/files`);
+    expect(listed.status()).toBe(200);
+    expect(((await listed.json()) as { files: unknown[] }).files).toEqual([]);
+    for (const url of [`/files/${txt.id}`, `/files/${png.id}/thumb`]) {
+      expect((await page.request.get(url)).status(), url).toBe(404);
+    }
+
+    // A READ grant on the file itself is what opens it.
+    await db.grant.create({ data: { userId: bob.id, recordId: txt.id, level: 'READ' } });
+    expect((await page.request.get(`/files/${txt.id}`)).status()).toBe(200);
+    expect((await page.request.get(`/files/${png.id}/thumb`)).status()).toBe(404);
   });
 });

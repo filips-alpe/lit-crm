@@ -1,8 +1,9 @@
 import { unzipSync } from 'fflate';
 import { expect, test, type Page } from './fixtures';
 
-// LIT-32 project files. Fixture (prisma/seed.ts): alice is the admin, bob is not. A record owned
-// by alice (LIT-25 owner rule) is invisible to bob, and so are its attachments.
+// LIT-32 project files. Fixture (prisma/seed.ts): alice is the admin, bob is not. A file has its
+// own permissions: bob's READ on the project reaches the project's own files (linked to it) and
+// the records linked to it, but not those records' attachments.
 
 async function loginAs(page: Page, username: string) {
   await page.context().clearCookies();
@@ -12,7 +13,7 @@ async function loginAs(page: Page, username: string) {
 }
 
 test.describe('project files (LIT-32)', () => {
-  test('upload, rename, trash/restore, zip; attachments listed with their record; owned record hidden from bob', async ({
+  test('upload, rename, trash/restore, zip; attachments listed with their record; bob sees only files he may read', async ({
     page,
     db,
   }) => {
@@ -25,13 +26,13 @@ test.describe('project files (LIT-32)', () => {
     const open = await db.record.create({
       data: { typeId: note.id, title: `${token} open`, creatorId: alice.id },
     });
-    const owned = await db.record.create({
-      data: { typeId: note.id, title: `${token} owned`, creatorId: alice.id, ownerId: alice.id },
+    const second = await db.record.create({
+      data: { typeId: note.id, title: `${token} second`, creatorId: alice.id },
     });
     await db.projectRecord.createMany({
       data: [
         { projectId: project.id, recordId: open.id },
-        { projectId: project.id, recordId: owned.id },
+        { projectId: project.id, recordId: second.id },
       ],
     });
 
@@ -39,7 +40,7 @@ test.describe('project files (LIT-32)', () => {
     // attachments of the two records, through the endpoint
     for (const [rec, name] of [
       [open, 'open-attachment.txt'],
-      [owned, 'owned-attachment.txt'],
+      [second, 'second-attachment.txt'],
     ] as const) {
       const res = await page.request.post(`/data/${rec.id}/files`, {
         headers: { origin: new URL(page.url()).origin },
@@ -102,12 +103,11 @@ test.describe('project files (LIT-32)', () => {
     const { readFile } = await import('node:fs/promises');
     const entries = unzipSync(new Uint8Array(await readFile(zipPath)));
     const names = Object.keys(entries).sort();
-    // alice is an admin: she reads the owned record's attachment too
     expect(names).toEqual([
       'budget.csv',
       'open-attachment.txt',
-      'owned-attachment.txt',
       'plan-v2.txt',
+      'second-attachment.txt',
     ]);
     expect(Buffer.from(entries['plan-v2.txt']).toString()).toBe('the plan');
     expect(Buffer.from(entries['open-attachment.txt']).toString()).toBe('body open-attachment.txt');
@@ -115,14 +115,35 @@ test.describe('project files (LIT-32)', () => {
     // the project history shows the file rows
     await expect(page.getByText('plan-v2.txt').first()).toBeVisible();
 
-    // bob (READ on the project) never sees the attachment of the record he cannot read
+    // bob (READ on the project) reads both records and the project's own files, but not the
+    // records' attachments: reading the parent gives nothing on a file.
     await loginAs(page, 'bob');
-    const list = await page.request.get(`/projects/${project.id}/files?status=all`);
-    expect(list.status()).toBe(200);
-    const body = JSON.stringify(await list.json());
-    expect(body).not.toContain('owned-attachment.txt');
+    expect((await page.goto(`/data/${open.id}`))?.status()).toBe(200);
+    const listBob = async () => {
+      const res = await page.request.get(`/projects/${project.id}/files?status=all`);
+      expect(res.status()).toBe(200);
+      return JSON.stringify(await res.json());
+    };
+    let body = await listBob();
+    expect(body).toContain('plan-v2.txt');
+    expect(body).toContain('budget.csv');
+    expect(body).not.toContain('open-attachment.txt');
+    expect(body).not.toContain('second-attachment.txt');
     await page.goto(`/projects/${project.id}?tab=files`);
-    await expect(page.locator('#project-panel-files')).toBeVisible();
-    await expect(page.getByText('owned-attachment.txt')).toHaveCount(0);
+    const bobPanel = page.locator('#project-panel-files');
+    await expect(bobPanel.getByRole('link', { name: 'plan-v2.txt' })).toBeVisible();
+    await expect(page.getByText('open-attachment.txt')).toHaveCount(0);
+    await expect(page.getByText('second-attachment.txt')).toHaveCount(0);
+    const openFile = await db.record.findFirstOrThrow({
+      where: { recordId: open.id, title: 'open-attachment.txt' },
+    });
+    expect((await page.request.get(`/files/${openFile.id}`)).status()).toBe(404);
+
+    // Linking the attachment itself to the project makes it bob's to read.
+    await db.projectRecord.create({ data: { projectId: project.id, recordId: openFile.id } });
+    expect((await page.request.get(`/files/${openFile.id}`)).status()).toBe(200);
+    body = await listBob();
+    expect(body).toContain('open-attachment.txt');
+    expect(body).not.toContain('second-attachment.txt');
   });
 });

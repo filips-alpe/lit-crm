@@ -1,9 +1,10 @@
 import { expect, test, type Page } from './fixtures';
 import type { PrismaClient } from '../generated/prisma/client';
 
-// LIT-25 owner and required project. Fixture (prisma/seed.ts): alice is the admin, bob is
-// not; project `demo` exists. Each test makes its own type with a user field writing
-// `ownerId`, a text field writing `footNote`, and the given project rule.
+// LIT-25 owner field and required project. `ownerId` is a plain field (decision-2): it gives
+// no access and takes none away. Fixture (prisma/seed.ts): alice is the admin, bob is not;
+// project `demo` exists. Each test makes its own type with a user field writing `ownerId`, a
+// text field writing `footNote`, and the given project rule.
 
 async function loginAs(page: Page, username: string) {
   await page.context().clearCookies();
@@ -34,44 +35,60 @@ async function makeType(db: PrismaClient, projects: 'required' | 'exactlyOne' | 
 const openLink = (page: Page, title: string) =>
   page.getByRole('link', { name: new RegExp(`^Open .*${title}$`) });
 
-test.describe('record owner (LIT-25)', () => {
-  test('admin hands a new record to bob: notice, admin loses it, bob owns and edits it', async ({
+test.describe('record owner field (LIT-25)', () => {
+  test('admin sets the owner to bob: she keeps the record, bob gets nothing from it', async ({
     page,
     db,
   }) => {
     const type = await makeType(db, undefined);
-    const title = `handoff-${Date.now()}`;
+    const title = `owner-field-${Date.now()}`;
 
     await loginAs(page, 'alice');
     await page.goto(`/record?type=${type.id}`);
     await page.waitForLoadState('networkidle');
     await page.getByRole('textbox', { name: 'Title' }).fill(title);
     await page.getByRole('textbox', { name: 'Foot note' }).fill('a quiet foot note');
-    const owner = page.getByRole('combobox', { name: 'Owner' });
-    await owner.click();
-    await owner.fill('Bob');
-    await page.getByRole('option', { name: 'Bob Example' }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-
-    // Saved even though alice can no longer see it, and told who has it.
-    await expect(page).toHaveURL(/\/data\?handedTo=/);
-    await expect(page.getByText('Saved and handed to Bob Example.')).toBeVisible();
-
+    await expect.poll(() => db.record.count({ where: { title } })).toBe(1);
     const rec = await db.record.findFirstOrThrow({ where: { title } });
     const [alice, bob] = await Promise.all([
       db.user.findUniqueOrThrow({ where: { username: 'alice' } }),
       db.user.findUniqueOrThrow({ where: { username: 'bob' } }),
     ]);
-    expect(rec.ownerId).toBe(bob.id);
-    expect(rec.creatorId).toBe(alice.id);
-    expect(rec.footNote).toBe('a quiet foot note');
 
-    // The admin creator sees neither the row nor the page.
+    // alice names bob the owner on the record page and keeps the record.
+    expect((await page.goto(`/data/${rec.id}`))?.status()).toBe(200);
+    await page.waitForLoadState('networkidle');
+    const owner = page.getByRole('combobox', { name: 'Owner' });
+    await owner.click();
+    await owner.fill('Bob');
+    await page.getByRole('option', { name: 'Bob Example' }).click();
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes(rec.id)),
+      page.getByRole('button', { name: 'Save', exact: true }).click(),
+    ]);
+    await expect
+      .poll(async () => (await db.record.findUniqueOrThrow({ where: { id: rec.id } })).ownerId)
+      .toBe(bob.id);
+    const saved = await db.record.findUniqueOrThrow({ where: { id: rec.id } });
+    expect(saved.creatorId).toBe(alice.id);
+    expect(saved.footNote).toBe('a quiet foot note');
+
+    // The admin creator still sees the row and the page; history resolves ownerId to the user.
+    await page.goto('/data');
+    await expect(openLink(page, title)).toHaveCount(1);
+    expect((await page.goto(`/data/${rec.id}`))?.status()).toBe(200);
+    await expect(page.getByTestId('record-history')).toContainText('Bob Example');
+    await expect(page.getByTestId('record-history')).not.toContainText(bob.id);
+
+    // Being named owner gives bob nothing.
+    await loginAs(page, 'bob');
+    await page.goto('/data');
     await expect(openLink(page, title)).toHaveCount(0);
     expect((await page.goto(`/data/${rec.id}`))?.status()).toBe(404);
 
-    // Bob, the owner, sees it in the list, opens it, and edits it.
-    await loginAs(page, 'bob');
+    // A write grant does, like for any record.
+    await db.grant.create({ data: { userId: bob.id, recordId: rec.id, level: 'WRITE' } });
     await page.goto('/data');
     await expect(openLink(page, title)).toHaveCount(1);
     await page.goto(`/data/${rec.id}`);
@@ -79,22 +96,18 @@ test.describe('record owner (LIT-25)', () => {
     await page.waitForLoadState('networkidle');
     const foot = page.getByRole('textbox', { name: 'Foot note' });
     await expect(foot).toHaveValue('a quiet foot note');
-    // History resolves ownerId to the user, not a raw id.
-    await expect(page.getByTestId('record-history')).toContainText('Bob Example');
-    await expect(page.getByTestId('record-history')).not.toContainText(bob.id);
-
-    await foot.fill('edited by the owner');
-    await expect(foot).toHaveValue('edited by the owner');
+    await foot.fill('edited by bob');
+    await expect(foot).toHaveValue('edited by bob');
     await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes(rec.id)),
       page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     await expect
       .poll(async () => (await db.record.findUniqueOrThrow({ where: { id: rec.id } })).footNote)
-      .toBe('edited by the owner');
+      .toBe('edited by bob');
   });
 
-  test('a record owned by bob is hidden from the admin, its creator and an assignee', async ({
+  test('a record whose ownerId is bob stays visible to the admin, its creator and project readers', async ({
     page,
     db,
   }) => {
@@ -104,7 +117,7 @@ test.describe('record owner (LIT-25)', () => {
       db.user.findUniqueOrThrow({ where: { username: 'bob' } }),
     ]);
     const title = `owned-${Date.now()}`;
-    // A fresh project (alice creator, bob assignee) whose only link is the owned record.
+    // A fresh project (alice creator, bob assignee) whose only link is the record.
     const project = await db.project.create({
       data: { code: title, color: '#2e6f7e', creatorId: alice.id, assigneeId: bob.id },
     });
@@ -120,19 +133,15 @@ test.describe('record owner (LIT-25)', () => {
     });
     const projectRow = () => page.getByTestId('project-row').filter({ hasText: title });
 
-    await loginAs(page, 'alice');
-    await page.goto('/data');
-    await expect(openLink(page, title)).toHaveCount(0);
-    expect((await page.goto(`/data/${rec.id}`))?.status()).toBe(404);
-    // Project record counts leave the owned record out for everyone but the owner.
-    await page.goto('/projects');
-    await expect(projectRow()).toContainText('0 records');
-
-    await loginAs(page, 'bob');
-    await page.goto('/data');
-    await expect(openLink(page, title)).toHaveCount(1);
-    await page.goto('/projects');
-    await expect(projectRow()).toContainText('1 records');
+    // Nobody loses it to the owner field: alice and bob (via the project) both see it.
+    for (const who of ['alice', 'bob']) {
+      await loginAs(page, who);
+      await page.goto('/data');
+      await expect(openLink(page, title), who).toHaveCount(1);
+      expect((await page.goto(`/data/${rec.id}`))?.status(), who).toBe(200);
+      await page.goto('/projects');
+      await expect(projectRow(), who).toContainText('1 records');
+    }
   });
 
   test('required project: the form refuses a record without one, then saves with demo', async ({

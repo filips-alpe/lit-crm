@@ -2,8 +2,8 @@ import { expect, test, type Page } from './fixtures';
 import type { PrismaClient } from '../generated/prisma/client';
 
 // LIT-33 images (primary thumbnail, annotations). Built on the LIT-31 attachments panel.
-// Fixture (prisma/seed.ts): alice is the admin, bob is not. A record owned
-// by alice (LIT-25 owner rule) is invisible to bob, and so are its files.
+// Fixture (prisma/seed.ts): alice is the admin, bob is not. A file has its own permissions:
+// reading its parent record gives nothing on the file.
 
 // A valid 1x1 PNG, so the server makes a thumbnail.
 const PNG = Buffer.from(
@@ -41,7 +41,10 @@ test.describe('images (LIT-33)', () => {
     db,
   }) => {
     const type = await makeType(db);
-    const alice = await db.user.findUniqueOrThrow({ where: { username: 'alice' } });
+    const [alice, bob] = await Promise.all([
+      db.user.findUniqueOrThrow({ where: { username: 'alice' } }),
+      db.user.findUniqueOrThrow({ where: { username: 'bob' } }),
+    ]);
     const title = `img-${Date.now()}`;
     const rec = await db.record.create({
       data: {
@@ -49,7 +52,6 @@ test.describe('images (LIT-33)', () => {
         title,
         creatorId: alice.id,
         assigneeId: alice.id,
-        ownerId: alice.id,
       },
     });
 
@@ -100,8 +102,11 @@ test.describe('images (LIT-33)', () => {
     await page.keyboard.press('Escape');
     await expect(box).toHaveCount(0);
 
-    // bob cannot read alice's owned record: the annotation and pin endpoints are 404.
+    // bob reads the record (a READ grant on it) but not its files: the annotation and pin
+    // endpoints are 404.
+    await db.grant.create({ data: { userId: bob.id, recordId: rec.id, level: 'READ' } });
     await loginAs(page, 'bob');
+    expect((await page.goto(`/data/${rec.id}`))?.status()).toBe(200);
     const note = { x: 0.1, y: 0.1, width: 0.2, height: 0.2, message: 'nope' };
     expect(
       (await page.request.post(`/files/${second.id}/annotations`, { data: note })).status(),
