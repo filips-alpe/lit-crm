@@ -26,3 +26,8 @@ jobs:
       - run: bun run check
       - run: bun run lint
       - run: bunx vitest run --project unit
+      # create-lit-crm: own type check and tests (they scaffold from a local fixture git repo).
+      - run: bun run check
+        working-directory: packages/create-lit-crm
+      - run: bun run test
+        working-directory: packages/create-lit-crm

@@ -38,13 +38,21 @@ The first build applies every migration to the empty database. Then [create the 
 
 Without the button: use **Use this template** on GitHub (or clone), then import the repository in Vercel and add the Neon integration from the Vercel Marketplace.
 
+From the command line, `create-lit-crm` (in [`packages/create-lit-crm`](packages/create-lit-crm)) makes the same kind of project locally:
+
+```sh
+bun packages/create-lit-crm/src/cli.ts ../my-crm [--ref <tag|sha|branch>] [--no-demo] [--ext <source>]...
+```
+
+It fetches lit-crm at the ref (default: the latest `vX.Y.Z` tag, else `main`), commits on top of it with `upstream` set (so updates are plain merges), writes `lit-crm.extensions.json` (franklin unless `--no-demo`, plus each `--ext`: a local path or `<git url>#<full sha>[:<subdir>]`), copies `.env.example` to `.env`, then runs `bun install` and `bun run ext sync`. `LIT_CRM_SOURCE` overrides where lit-crm is fetched from. Its tests: `cd packages/create-lit-crm && bun run test`.
+
 Functions run in `fra1` (Frankfurt), set by `regions` in `vercel.json`. Put them next to your database: if your Neon database is in another region, change that one line to the matching [Vercel region](https://vercel.com/docs/regions).
 
 CI (`.github/workflows/ci.yml`) runs `bun run check`, `bun run lint` and the DB-free `unit` tests on every push and pull request. It needs no secrets.
 
 ### Updating from upstream
 
-A copy made with the button or **Use this template** has no shared history with this repository, so the first merge needs `--allow-unrelated-histories`; a `git clone` does not.
+A copy made with the button or **Use this template** has no shared history with this repository, so the first merge needs `--allow-unrelated-histories`; a `git clone` or a `create-lit-crm` project does not.
 
 ```sh
 git remote add upstream https://github.com/filips-alpe/lit-crm.git   # once

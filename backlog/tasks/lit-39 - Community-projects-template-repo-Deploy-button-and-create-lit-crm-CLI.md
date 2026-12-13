@@ -4,7 +4,7 @@ title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
 status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 11:29'
+updated_date: '2026-12-13 11:37'
 labels:
   - feature
 dependencies: []
@@ -44,4 +44,6 @@ L4b (Session 43): core access gate src/lib/accessGate.server.ts, first in hooks.
 L4c (session 44): README 'First run: users and demo data' (fresh DB = schema + RLS roles + 3 system types, no users; first admin via one owner-role SQL INSERT, verified on postgres:17 with a Neon-like owner; franklin via ext sync brings no data; seeds loader is destructive). .env.example lists every variable with a comment (DATABASE_URL_UNPOOLED, SHADOW_DATABASE_URL, LIT_ACCESS_PASSWORD, VERCEL_ENV, test-only vars).
 
 L5 (session 45): vercel.json (regions fra1, change to the Neon DB region), .github/workflows/ci.yml (bun install --frozen-lockfile, prisma generate, paraglide-js compile, check, lint, vitest --project unit; no secrets; verified in a fresh clone with empty env: the two generate steps are required, then all green), README 'Create your own project' with Deploy-to-Vercel button (env AUTH_SECRET + LIT_ACCESS_PASSWORD, Neon via stores integration neon/neon, slugs unverified until the owner's live click) and 'Updating from upstream' (--allow-unrelated-histories the first time from a template copy).
+
+L6 (Session 46): packages/create-lit-crm (bun TS, bin src/cli.ts, no runtime deps, own tsconfig/vitest config; test + check scripts, run in CI). create-lit-crm <dir> [--ref] [--no-demo] [--ext <path | url#sha[:subdir]>]: ref defaults to highest vX.Y.Z tag else main; git init, upstream remote, shallow fetch, project commit on top of the upstream commit (upgrades are plain merges), manifest (franklin unless --no-demo, plus --ext), .env from .env.example, bun install, ext sync. LIT_CRM_SOURCE overrides the source. All commands go through an injectable Run. Tests: 13 with a local fixture git repo; smoke against this repo --no-demo ok. Root package.json has no bin, so bunx github:... does not run it yet.
 <!-- SECTION:NOTES:END -->
