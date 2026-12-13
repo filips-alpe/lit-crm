@@ -23,6 +23,38 @@ Log in by picking a user on the login screen.
 
 > `bunx prisma db seed` deletes all users, projects, types and records in the database that `DATABASE_URL` points at before loading the fixture.
 
+## Create your own project
+
+A project is a copy of this repository with `upstream` pointing back here. Keep core files as they are and put everything project-specific in [extensions](#extensions) listed in [`lit-crm.extensions.json`](#project-manifest-lit-crmextensionsjson), so core updates merge cleanly.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffilips-alpe%2Flit-crm&project-name=lit-crm&repository-name=lit-crm&env=AUTH_SECRET%2CLIT_ACCESS_PASSWORD&envDescription=AUTH_SECRET%3A+a+long+random+string+%28openssl+rand+-base64+32%29.+LIT_ACCESS_PASSWORD%3A+the+shared+password+in+front+of+the+whole+site.&envLink=https%3A%2F%2Fgithub.com%2Ffilips-alpe%2Flit-crm%23create-your-own-project&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
+
+The button copies this repository into your GitHub account, creates a Vercel project with push-to-deploy, and adds a Neon Postgres database through Vercel's Neon integration (which sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`). It asks for two variables:
+
+- `AUTH_SECRET`: a long random string, e.g. `openssl rand -base64 32`. The app refuses to start without it.
+- `LIT_ACCESS_PASSWORD`: one shared password in front of the whole site (see [Access gate](#access-gate-lit_access_password)). Production without it shows a "set LIT_ACCESS_PASSWORD" page.
+
+The first build applies every migration to the empty database. Then [create the first admin](#first-run-users-and-demo-data). `.env.example` lists every other variable; file attachments default to local disk, which does not persist on Vercel, so set the `S3_*` variables if you need them (see [File storage](#file-storage-attachments)).
+
+Without the button: use **Use this template** on GitHub (or clone), then import the repository in Vercel and add the Neon integration from the Vercel Marketplace.
+
+Functions run in `fra1` (Frankfurt), set by `regions` in `vercel.json`. Put them next to your database: if your Neon database is in another region, change that one line to the matching [Vercel region](https://vercel.com/docs/regions).
+
+CI (`.github/workflows/ci.yml`) runs `bun run check`, `bun run lint` and the DB-free `unit` tests on every push and pull request. It needs no secrets.
+
+### Updating from upstream
+
+A copy made with the button or **Use this template** has no shared history with this repository, so the first merge needs `--allow-unrelated-histories`; a `git clone` does not.
+
+```sh
+git remote add upstream https://github.com/filips-alpe/lit-crm.git   # once
+git pull upstream main             # first time from a template copy: add --allow-unrelated-histories
+bun install
+bun run ext sync                   # reinstall the extensions your manifest lists
+```
+
+Pushing the merge to your repository deploys it; the build applies any new migrations.
+
 ## Franklin and Jefferson demo data
 
 The full datasets (Franklin, and Jefferson with its linked entities and record mentions), their loader and the Franklin renderers and dashboards are in [lit-crm-seeds](https://github.com/filips-alpe/lit-crm-seeds). With the schema migrated (`bunx prisma migrate deploy`):

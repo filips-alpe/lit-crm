@@ -1,0 +1,28 @@
+# Type check, lint and DB-free unit tests on every push and pull request.
+# Needs no secrets and no database: the `unit` vitest project never connects.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      # Generated, gitignored code that `check` type-checks: the Prisma client and paraglide
+      # messages (both normally appear on `prisma migrate dev` / the first `vite` run).
+      - run: bunx prisma generate
+      - run: bunx paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide
+      - run: bun run check
+      - run: bun run lint
+      - run: bunx vitest run --project unit
