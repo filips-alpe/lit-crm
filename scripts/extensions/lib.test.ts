@@ -69,8 +69,14 @@ describe('installExtension', () => {
     expect(() => installExtension(src, root)).toThrow(/Not an extension/);
   });
 
-  it('accepts an extension with only nav, record actions, a shell or a server hook', () => {
-    for (const file of ['nav.ts', 'recordActions.ts', 'shell/index.ts', 'hooks.server.ts']) {
+  it('accepts an extension with only nav, record actions, a shell, a server hook or a GitHub allowlist', () => {
+    for (const file of [
+      'nav.ts',
+      'recordActions.ts',
+      'shell/index.ts',
+      'hooks.server.ts',
+      'githubLogin.ts',
+    ]) {
       const id = file.replace(/\W/g, '').toLowerCase();
       const src = makeSource(id, { 'extension.json': `{"id":"${id}"}`, [file]: '' });
       expect(installExtension(src, root).id).toBe(id);
@@ -134,6 +140,7 @@ describe('listExtensions', () => {
       recordActions: false,
       shell: false,
       hooks: false,
+      githubLogin: false,
     };
     expect(listExtensions(root)).toEqual([
       { ...none, id: 'a', renderers: true },

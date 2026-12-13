@@ -10,10 +10,14 @@ import { requireUser } from '$lib/server/auth/requireUser';
 import { UserStatus } from '../generated/prisma/enums';
 import { extensionHandles, withExtensionHandles } from '$extensions/serverHooks';
 import { createAccessGate } from '$lib/accessGate.server';
+import { accessGatePassword, githubConfig } from '$lib/githubLogin.server';
 import { env } from '$env/dynamic/private';
 
 // The app refuses to start with a missing, short or placeholder AUTH_SECRET.
-if (!building) assertAuthSecret();
+if (!building) {
+  assertAuthSecret();
+  githubConfig(env); // throws when only one of GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET is set
+}
 
 const handleParaglide: Handle = ({ event, resolve }) =>
   paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -57,9 +61,10 @@ const handleExtensionRoutes: Handle = ({ event, resolve }) => {
 };
 
 // The access gate (LIT_ACCESS_PASSWORD, see $lib/accessGate.server) is first: nothing of the app,
-// not even an extension hook or the login page, runs for a request it stops.
+// not even an extension hook or the login page, runs for a request it stops. With GitHub login on
+// (see $lib/githubLogin.server) GitHub is the gate, so the shared password is not applied.
 const handleAccessGate = createAccessGate(() => ({
-  password: env.LIT_ACCESS_PASSWORD,
+  password: accessGatePassword(env),
 }));
 
 // Extension handles (src/extensions/<id>/hooks.server.ts, id order) run next, before locale

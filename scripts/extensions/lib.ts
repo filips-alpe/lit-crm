@@ -22,6 +22,7 @@ const ENTRY_POINTS = {
   recordActions: 'recordActions.ts',
   shell: 'shell/index.ts',
   hooks: 'hooks.server.ts',
+  githubLogin: 'githubLogin.ts',
 } as const;
 type Contribution = keyof typeof ENTRY_POINTS;
 

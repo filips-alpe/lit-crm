@@ -103,6 +103,7 @@ An extension lives in `src/extensions/<id>/`. Anything that exports from these p
 - `nav.ts` exports `navItems: NavItem[]` (links in the app navigation)
 - `recordActions.ts` exports `recordActions: RecordAction[]` (`placement: 'detail'` shows on the record view)
 - `shell/index.ts` exports `shell: ExtensionShell` (replace the layout or login screen, or set the home page)
+- `githubLogin.ts` exports `githubAllowlist: Record<string, string>` (who may sign in with GitHub; see [Sign in with GitHub](#sign-in-with-github-github_client_id-github_client_secret))
 - `hooks.server.ts` exports `handle: Handle` (a SvelteKit server handle). Core's `src/hooks.server.ts` stays the only hooks file: it runs every extension's `handle` in extension id order, before its own (locale, session, the `/x/` guard), so `event.locals.user` is not set yet. A handle that returns a response without calling `resolve` ends the request there, which is how an access gate works.
 
 Pages and endpoints are plain SvelteKit routes. An extension ships them in a `routes/` folder, and `install` puts that folder at `src/routes/(app)/x/<id>/`, so `routes/items/[id]/+page.svelte` is served at `/x/<id>/items/<id>`. Loads, form actions, `+server.ts` endpoints, layouts and `./$types` all work as in any other route. Because the folder moves, its files import the rest of the extension through `$extensions/<id>/...` (or `$lib/...`), never by relative path out of `routes/`. Every request under `/x/` needs a signed-in user (`src/hooks.server.ts`), and data access goes through row-level security like the rest of the app.
@@ -389,7 +390,31 @@ lit-crm ships unauthenticated: sign-in is username-only, so anyone who reaches `
 - `LIT_ACCESS_PASSWORD` set: every request needs HTTP Basic auth with that password (any user name).
 - Not set, empty or `off`: no gate, in every environment.
 
+With GitHub login on the gate is not applied; see [Sign in with GitHub](#sign-in-with-github-github_client_id-github_client_secret).
+
 The login picker shows an **Admin** badge on admins (`lit_login_users()` returns `isAdmin`).
+
+### Sign in with GitHub (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`)
+
+Opt-in real authentication for a deployed project. Create a GitHub OAuth App (Settings, Developer settings, OAuth Apps) whose **Authorization callback URL** is `https://<your host>/login/github/callback`, then set:
+
+- `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` both set: GitHub login is **on**. `/login` shows only "Sign in with GitHub"; the username picker's POST is refused (403) on the server, not just hidden; the HTTP Basic access gate is **not** applied (GitHub is the gate, so `LIT_ACCESS_PASSWORD` can be dropped).
+- Neither set: **off**, everything works as described above (picker, optional access gate).
+- Only one set: the app refuses to start, so a typo cannot leave the site on the open picker.
+
+The flow: `/login/github` redirects to GitHub with a random `state` (also kept in a 10-minute httpOnly, SameSite=Lax cookie, secure on https) and no scope; `/login/github/callback` checks the state, exchanges the code with GitHub on the server, reads the GitHub user (`GET /user`) and sets the usual session for the mapped lit-crm user. The client secret and the GitHub access token are never logged, sent to the browser or stored; the token lives for that one request. `redirect_uri` is derived from the request origin, so register one OAuth App per environment (production, preview/staging host).
+
+**Who may sign in** is the project's allowlist, and core's default is empty: turning GitHub login on admits nobody until the project lists accounts. It maps a GitHub login (case-insensitive) or, sturdier because logins can be renamed and reclaimed, `id:<numeric GitHub id>` to a lit-crm username. The seam is an extension file core never edits, so it survives template merges: `src/extensions/<id>/githubLogin.ts` exports `githubAllowlist`, discovered like the other extension exports (several extensions merge; an account listed twice fails at startup).
+
+```ts
+// src/extensions/my-ext/githubLogin.ts
+export const githubAllowlist: Record<string, string> = {
+  octocat: 'alice', // GitHub login -> lit-crm username
+  'id:583231': 'bob', // numeric GitHub id -> lit-crm username
+};
+```
+
+A sign-in is refused (no session, a message on `/login`) when the account is not listed, when the lit-crm user does not exist, or when the user is not `ACTIVE`. With GitHub login on, an extension's `shell.Login` is not shown (the button replaces it).
 
 ### First run: users and demo data
 
