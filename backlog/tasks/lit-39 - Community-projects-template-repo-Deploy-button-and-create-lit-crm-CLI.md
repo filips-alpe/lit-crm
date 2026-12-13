@@ -1,10 +1,10 @@
 ---
 id: LIT-39
 title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 11:46'
+updated_date: '2026-12-13 11:51'
 labels:
   - feature
 dependencies: []
@@ -20,12 +20,12 @@ Let anyone create a lit-crm project and deploy it with push-to-deploy. lit-crm b
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Extensions can add a server handle and declare npm dependencies; no consumer needs to rewrite core files
-- [ ] #2 A project manifest lists extensions (local path or git at a pinned ref); vercel-build installs them; franklin default unchanged
-- [ ] #3 A fresh Neon database plus documented env is enough for a first deploy, and a public deploy is gated by default (no open login picker)
-- [ ] #4 README has a Deploy-to-Vercel button and an 'Updating from upstream' section; template CI runs check, lint and unit tests
-- [ ] #5 create-lit-crm scaffolds a project from a lit-crm ref, sets the upstream remote, writes the manifest, and its link/upgrade commands are tested with a mocked command runner
-- [ ] #6 A fresh-eyes verifier scaffolds a project from an empty directory and builds it
+- [x] #1 Extensions can add a server handle and declare npm dependencies; no consumer needs to rewrite core files
+- [x] #2 A project manifest lists extensions (local path or git at a pinned ref); vercel-build installs them; franklin default unchanged
+- [x] #3 A fresh Neon database plus documented env is enough for a first deploy, and a public deploy is gated by default (no open login picker)
+- [x] #4 README has a Deploy-to-Vercel button and an 'Updating from upstream' section; template CI runs check, lint and unit tests
+- [x] #5 create-lit-crm scaffolds a project from a lit-crm ref, sets the upstream remote, writes the manifest, and its link/upgrade commands are tested with a mocked command runner
+- [x] #6 A fresh-eyes verifier scaffolds a project from an empty directory and builds it
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -50,4 +50,6 @@ L6 (Session 46): packages/create-lit-crm (bun TS, bin src/cli.ts, no runtime dep
 L7 (session 47): `create-lit-crm link [--dry-run]` (gh repo create --private --source . --push, vercel link, vercel git connect, vercel integration add neon with a dashboard fallback; done steps skipped) and `create-lit-crm upgrade [--ref]` (fetch upstream ref, default latest vX.Y.Z tag else main; merge; bun install, ext sync, check; refuses a dirty tree; UpgradeConflict lists files + finish/abort steps) in packages/create-lit-crm/src/commands.ts. Mocked-runner tests + one real-git conflict test; 28/28. No real cloud commands run.
 
 L8 (session 48): fresh-eyes verification. create-lit-crm from an empty dir (--no-demo and demo) scaffolds cleanly (upstream, manifest, franklin only in demo). FINDING: fresh projects do not build until `bunx prisma generate` is run by hand (scaffold never generates, no postinstall); fixed in L9. After generate both build; demo migrates on empty postgres:17 as a Neon-like owner; production gate verified (503 setup page unset; 401/401/303 with password; /login 200). L1 ordering mutations caught. AC #1-#5 hold, #6 pending L9.
+
+L9 (session 49): core postinstall `svelte-kit sync && prisma generate` (bun runs postinstall before prepare; Prisma needs .svelte-kit/tsconfig.json). Fresh --no-demo scaffold from an empty dir now builds with no other command; clean tree; CI-like env -i install generates the client. AC #6 holds; all ACs checked; Done.
 <!-- SECTION:NOTES:END -->

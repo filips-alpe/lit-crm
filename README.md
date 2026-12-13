@@ -11,10 +11,10 @@ Built with SvelteKit 2, Svelte 5, TypeScript, Prisma 7 with PostgreSQL, Tailwind
 Requires [bun](https://bun.sh) and Docker.
 
 ```sh
-bun install
+bun install                # its postinstall runs svelte-kit sync + prisma generate
 cp .env.example .env       # set AUTH_SECRET
 docker compose up -d       # starts Postgres on host port 5433
-bunx prisma migrate dev    # applies migrations and generates the client
+bunx prisma migrate dev    # applies migrations (rerun `bunx prisma generate` after schema changes)
 bunx prisma db seed        # loads a small fixture (users alice and bob, one type, one project, three records, one mention)
 bun run dev
 ```
