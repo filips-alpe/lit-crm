@@ -1,10 +1,10 @@
 ---
 id: LIT-39
 title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 10:39'
+updated_date: '2026-12-13 10:54'
 labels:
   - feature
 dependencies: []
@@ -27,3 +27,9 @@ Let anyone create a lit-crm project and deploy it with push-to-deploy. lit-crm b
 - [ ] #5 create-lit-crm scaffolds a project from a lit-crm ref, sets the upstream remote, writes the manifest, and its link/upgrade commands are tested with a mocked command runner
 - [ ] #6 A fresh-eyes verifier scaffolds a project from an empty directory and builds it
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+L1 (Session 39): extensions may ship src/extensions/<id>/hooks.server.ts exporting handle; src/extensions/serverHooks.ts discovers them (id order) and src/hooks.server.ts runs them via sequence before core's handle (paraglide, session, /x/ guard). A handle that returns without resolve ends the request (gate pattern). Unit tests in serverHooks.test.ts; README Extensions updated.
+<!-- SECTION:NOTES:END -->

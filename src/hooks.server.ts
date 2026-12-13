@@ -8,6 +8,7 @@ import { assertAuthSecret, clearSession, readSession } from '$lib/server/auth/se
 import { runAs } from '$lib/server/db/context';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { UserStatus } from '../generated/prisma/enums';
+import { extensionHandles, withExtensionHandles } from '$extensions/serverHooks';
 
 // The app refuses to start with a missing, short or placeholder AUTH_SECRET.
 if (!building) assertAuthSecret();
@@ -53,4 +54,9 @@ const handleExtensionRoutes: Handle = ({ event, resolve }) => {
   return resolve(event);
 };
 
-export const handle: Handle = sequence(handleParaglide, handleSession, handleExtensionRoutes);
+// Extension handles (src/extensions/<id>/hooks.server.ts, id order) run first, before locale
+// and session are resolved, so they can gate or short-circuit any request.
+export const handle: Handle = withExtensionHandles(
+  extensionHandles,
+  sequence(handleParaglide, handleSession, handleExtensionRoutes),
+);

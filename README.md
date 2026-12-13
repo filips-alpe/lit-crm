@@ -59,6 +59,7 @@ An extension lives in `src/extensions/<id>/`. Anything that exports from these p
 - `nav.ts` exports `navItems: NavItem[]` (links in the app navigation)
 - `recordActions.ts` exports `recordActions: RecordAction[]` (`placement: 'detail'` shows on the record view)
 - `shell/index.ts` exports `shell: ExtensionShell` (replace the layout or login screen, or set the home page)
+- `hooks.server.ts` exports `handle: Handle` (a SvelteKit server handle). Core's `src/hooks.server.ts` stays the only hooks file: it runs every extension's `handle` in extension id order, before its own (locale, session, the `/x/` guard), so `event.locals.user` is not set yet. A handle that returns a response without calling `resolve` ends the request there, which is how an access gate works.
 
 Pages and endpoints are plain SvelteKit routes. An extension ships them in a `routes/` folder, and `install` puts that folder at `src/routes/(app)/x/<id>/`, so `routes/items/[id]/+page.svelte` is served at `/x/<id>/items/<id>`. Loads, form actions, `+server.ts` endpoints, layouts and `./$types` all work as in any other route. Because the folder moves, its files import the rest of the extension through `$extensions/<id>/...` (or `$lib/...`), never by relative path out of `routes/`. Every request under `/x/` needs a signed-in user (`src/hooks.server.ts`), and data access goes through row-level security like the rest of the app.
 
