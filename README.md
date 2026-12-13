@@ -338,4 +338,13 @@ bun run preview
 
 Vercel runs `vercel-build`, which applies migrations with `prisma migrate deploy` and builds. The build does not read `.env.example`: every variable comes from the Vercel project. With Vercel's Neon integration, the app connects with the pooled `DATABASE_URL` and migrations use `DATABASE_URL_UNPOOLED` (`prisma/migrationUrl.ts` picks `DIRECT_URL`, else `DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), so no `DIRECT_URL` is needed; set `AUTH_SECRET` yourself. Neon's default owner role (`CREATEROLE`, not a superuser) can apply every migration on an empty database (checked on Postgres 17). Before that it runs `bun run ext sync`, which installs the extensions `lit-crm.extensions.json` lists (by default the `franklin` extension from lit-crm-seeds at a pinned commit, so production has the demo renderers and per-user dashboards); see [Project manifest](#project-manifest-lit-crmextensionsjson).
 
+### Access gate (`LIT_ACCESS_PASSWORD`)
+
+Sign-in is username-only until real auth lands (LIT-10), so anyone who reaches `/login` could sign in as any user. The access gate (`src/lib/accessGate.server.ts`, first in `src/hooks.server.ts`, before extension hooks) puts one shared password in front of the whole site:
+
+- `LIT_ACCESS_PASSWORD` set: every request needs HTTP Basic auth with that password (any user name).
+- Not set and `VERCEL_ENV=production`: every request gets a 503 page saying to set it, never the open login picker. Set it in the Vercel project's Production environment variables and redeploy.
+- `LIT_ACCESS_PASSWORD=off`: no gate, on purpose (the site is open to anyone with the address).
+- Not set anywhere else (local dev, tests, Vercel previews): no gate.
+
 The login picker shows an **Admin** badge on admins (`lit_login_users()` returns `isAdmin`).

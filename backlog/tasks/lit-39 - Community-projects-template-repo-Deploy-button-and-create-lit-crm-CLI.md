@@ -4,7 +4,7 @@ title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
 status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 11:10'
+updated_date: '2026-12-13 11:13'
 labels:
   - feature
 dependencies: []
@@ -38,4 +38,6 @@ L2 (Session 40): extension.json may list dependencies/devDependencies with exact
 L3 (Session 41): lit-crm.extensions.json at the repo root lists extensions ({ source: local path | git URL, path?, ref? }; git sources need a full commit sha). `bun run ext sync` (scripts/extensions/manifest.ts) installs every entry with --force: local paths where they are (an entry that already is src/extensions/<id> is left in place), github.com via the codeload tarball, other git hosts via a shallow fetch of the sha. Synced folders are gitignored by a self-ignoring .gitignore that sync writes in src/extensions/ and src/routes/(app)/x/. vercel-build runs ext sync; the default manifest pins franklin at 85d7a5b (unchanged demo deploy); scripts/install-franklin-extension.sh removed. hooks.server.ts now counts as an extension entry point. Tests: scripts/extensions/manifest.test.ts (local git fixture repo).
 
 L4a (Session 42): fresh Neon-like DB is migratable: neondb_owner (CREATEROLE, not superuser) applied all migrations on empty postgres:17 and can SET ROLE lit_app. prisma/migrationUrl.ts resolves the migrate URL as DIRECT_URL, else DATABASE_URL_UNPOOLED (Vercel Neon integration), else DATABASE_URL; prisma.config.ts uses it. vercel-build no longer copies .env.example (its localhost DIRECT_URL shadowed the integration env). App starts with only DATABASE_URL(_UNPOOLED) + AUTH_SECRET. Gate = L4b, first-run docs + full .env.example = L4c.
+
+L4b (Session 43): core access gate src/lib/accessGate.server.ts, first in hooks.server.ts. LIT_ACCESS_PASSWORD set = HTTP Basic auth (any user); unset + VERCEL_ENV=production = 503 'Set LIT_ACCESS_PASSWORD' page; unset elsewhere = open; 'off' = open on purpose. 7 unit tests + preview smoke. README 'Access gate'.
 <!-- SECTION:NOTES:END -->

@@ -9,6 +9,8 @@ import { runAs } from '$lib/server/db/context';
 import { requireUser } from '$lib/server/auth/requireUser';
 import { UserStatus } from '../generated/prisma/enums';
 import { extensionHandles, withExtensionHandles } from '$extensions/serverHooks';
+import { createAccessGate } from '$lib/accessGate.server';
+import { env } from '$env/dynamic/private';
 
 // The app refuses to start with a missing, short or placeholder AUTH_SECRET.
 if (!building) assertAuthSecret();
@@ -54,9 +56,19 @@ const handleExtensionRoutes: Handle = ({ event, resolve }) => {
   return resolve(event);
 };
 
-// Extension handles (src/extensions/<id>/hooks.server.ts, id order) run first, before locale
+// The access gate (LIT_ACCESS_PASSWORD, see $lib/accessGate.server) is first: nothing of the app,
+// not even an extension hook or the login page, runs for a request it stops.
+const handleAccessGate = createAccessGate(() => ({
+  password: env.LIT_ACCESS_PASSWORD,
+  vercelEnv: env.VERCEL_ENV,
+}));
+
+// Extension handles (src/extensions/<id>/hooks.server.ts, id order) run next, before locale
 // and session are resolved, so they can gate or short-circuit any request.
-export const handle: Handle = withExtensionHandles(
-  extensionHandles,
-  sequence(handleParaglide, handleSession, handleExtensionRoutes),
+export const handle: Handle = sequence(
+  handleAccessGate,
+  withExtensionHandles(
+    extensionHandles,
+    sequence(handleParaglide, handleSession, handleExtensionRoutes),
+  ),
 );
