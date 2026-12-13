@@ -336,6 +336,6 @@ bun run build
 bun run preview
 ```
 
-Vercel runs `vercel-build`, which applies migrations with `prisma migrate deploy` and builds. Before that it runs `bun run ext sync`, which installs the extensions `lit-crm.extensions.json` lists (by default the `franklin` extension from lit-crm-seeds at a pinned commit, so production has the demo renderers and per-user dashboards); see [Project manifest](#project-manifest-lit-crmextensionsjson).
+Vercel runs `vercel-build`, which applies migrations with `prisma migrate deploy` and builds. The build does not read `.env.example`: every variable comes from the Vercel project. With Vercel's Neon integration, the app connects with the pooled `DATABASE_URL` and migrations use `DATABASE_URL_UNPOOLED` (`prisma/migrationUrl.ts` picks `DIRECT_URL`, else `DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), so no `DIRECT_URL` is needed; set `AUTH_SECRET` yourself. Neon's default owner role (`CREATEROLE`, not a superuser) can apply every migration on an empty database (checked on Postgres 17). Before that it runs `bun run ext sync`, which installs the extensions `lit-crm.extensions.json` lists (by default the `franklin` extension from lit-crm-seeds at a pinned commit, so production has the demo renderers and per-user dashboards); see [Project manifest](#project-manifest-lit-crmextensionsjson).
 
 The login picker shows an **Admin** badge on admins (`lit_login_users()` returns `isAdmin`).
