@@ -60,7 +60,6 @@ const handleExtensionRoutes: Handle = ({ event, resolve }) => {
 // not even an extension hook or the login page, runs for a request it stops.
 const handleAccessGate = createAccessGate(() => ({
   password: env.LIT_ACCESS_PASSWORD,
-  vercelEnv: env.VERCEL_ENV,
 }));
 
 // Extension handles (src/extensions/<id>/hooks.server.ts, id order) run next, before locale

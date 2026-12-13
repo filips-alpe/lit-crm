@@ -2,15 +2,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Handle } from '@sveltejs/kit';
 
 /**
- * The deploy access gate, ported from Overwatch's `deploy/gate.ts`. Login is username-only until
- * real auth lands (LIT-10): anyone who reaches `/login` can sign in as any listed user. A public
- * deploy therefore needs one shared secret in front of the whole site.
+ * Optional access gate, ported from Overwatch's `deploy/gate.ts`. lit-crm ships open (username-only
+ * login) so a fresh deploy works as a demo; projects add their own auth. Until they do, one shared
+ * secret can sit in front of the whole site:
  *
  * - `LIT_ACCESS_PASSWORD` set: HTTP Basic auth on every request (the user name is ignored).
- * - `LIT_ACCESS_PASSWORD=off`: no gate, on purpose (the site is open to anyone with the address).
- * - not set and `VERCEL_ENV=production`: every request gets a 503 page that says to set it, so a
- *   fresh production deploy never shows the open login picker.
- * - not set anywhere else (local dev, tests, Vercel previews): no gate.
+ * - not set, empty or `off`: no gate.
  */
 
 /** The `LIT_ACCESS_PASSWORD` value that turns the gate off on purpose. */
@@ -18,7 +15,7 @@ export const GATE_OFF = 'off';
 
 const REALM = 'lit-crm';
 
-export type GateEnv = { password: string | undefined; vercelEnv: string | undefined };
+export type GateEnv = { password: string | undefined };
 
 function digest(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
@@ -40,29 +37,10 @@ export function passwordMatches(offered: string | null, expected: string): boole
   return timingSafeEqual(digest(offered), digest(expected));
 }
 
-const SETUP_PAGE = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Set LIT_ACCESS_PASSWORD</title></head>
-<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.5">
-<h1>Set LIT_ACCESS_PASSWORD</h1>
-<p>This production deployment has no access password, so it refuses every request. Sign-in is username-only for now: without a password in front of it, anyone with this address could sign in as any user.</p>
-<p>In the Vercel project, open Settings &rarr; Environment Variables, add <code>LIT_ACCESS_PASSWORD</code> for Production with a long random value, and redeploy. Visitors then enter that password (any user name) before the login page.</p>
-<p>To run the site open on purpose, set <code>LIT_ACCESS_PASSWORD=off</code>.</p>
-</body>
-</html>
-`;
-
 /** null = let the request through; otherwise the response that stops it. */
 export function gateResponse(request: Request, env: GateEnv): Response | null {
   const expected = (env.password ?? '').trim();
-  if (expected === GATE_OFF) return null;
-  if (expected === '') {
-    if (env.vercelEnv !== 'production') return null;
-    return new Response(SETUP_PAGE, {
-      status: 503,
-      headers: { 'cache-control': 'no-store', 'content-type': 'text/html; charset=utf-8' },
-    });
-  }
+  if (expected === '' || expected === GATE_OFF) return null;
   if (passwordMatches(passwordFromHeader(request.headers.get('authorization')), expected)) {
     return null;
   }

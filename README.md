@@ -27,12 +27,11 @@ Log in by picking a user on the login screen.
 
 A project is a copy of this repository with `upstream` pointing back here. Keep core files as they are and put everything project-specific in [extensions](#extensions) listed in [`lit-crm.extensions.json`](#project-manifest-lit-crmextensionsjson), so core updates merge cleanly.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffilips-alpe%2Flit-crm&project-name=lit-crm&repository-name=lit-crm&env=AUTH_SECRET%2CLIT_ACCESS_PASSWORD&envDescription=AUTH_SECRET%3A+a+long+random+string+%28openssl+rand+-base64+32%29.+LIT_ACCESS_PASSWORD%3A+the+shared+password+in+front+of+the+whole+site.&envLink=https%3A%2F%2Fgithub.com%2Ffilips-alpe%2Flit-crm%23create-your-own-project&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffilips-alpe%2Flit-crm&project-name=lit-crm&repository-name=lit-crm&env=AUTH_SECRET&envDescription=AUTH_SECRET%3A+a+long+random+string+%28openssl+rand+-base64+32%29.&envLink=https%3A%2F%2Fgithub.com%2Ffilips-alpe%2Flit-crm%23create-your-own-project&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
 
-The button copies this repository into your GitHub account, creates a Vercel project with push-to-deploy, and adds a Neon Postgres database through Vercel's Neon integration (which sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`). It asks for two variables:
+The button copies this repository into your GitHub account, creates a Vercel project with push-to-deploy, and adds a Neon Postgres database through Vercel's Neon integration (which sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`). It asks for one variable, `AUTH_SECRET`: a long random string, e.g. `openssl rand -base64 32`. The app refuses to start without it.
 
-- `AUTH_SECRET`: a long random string, e.g. `openssl rand -base64 32`. The app refuses to start without it.
-- `LIT_ACCESS_PASSWORD`: one shared password in front of the whole site (see [Access gate](#access-gate-lit_access_password)). Production without it shows a "set LIT_ACCESS_PASSWORD" page.
+The deployed site is open: login is username-only, which makes a ready demo. Add your project's own auth before real data goes in, or set the optional `LIT_ACCESS_PASSWORD` meanwhile (see [Access gate](#access-gate-lit_access_password)).
 
 The first build applies every migration to the empty database. Then [create the first admin](#first-run-users-and-demo-data). `.env.example` lists every other variable; file attachments default to local disk, which does not persist on Vercel, so set the `S3_*` variables if you need them (see [File storage](#file-storage-attachments)).
 
@@ -385,12 +384,10 @@ Vercel runs `vercel-build`, which applies migrations with `prisma migrate deploy
 
 ### Access gate (`LIT_ACCESS_PASSWORD`)
 
-Sign-in is username-only until real auth lands (LIT-10), so anyone who reaches `/login` could sign in as any user. The access gate (`src/lib/accessGate.server.ts`, first in `src/hooks.server.ts`, before extension hooks) puts one shared password in front of the whole site:
+lit-crm ships unauthenticated: sign-in is username-only, so anyone who reaches `/login` can sign in as any user. That is the default on purpose (a fresh deploy is a working demo); auth is each project's own. Until a project adds it, the optional access gate (`src/lib/accessGate.server.ts`, first in `src/hooks.server.ts`, before extension hooks) can put one shared password in front of the whole site:
 
 - `LIT_ACCESS_PASSWORD` set: every request needs HTTP Basic auth with that password (any user name).
-- Not set and `VERCEL_ENV=production`: every request gets a 503 page saying to set it, never the open login picker. Set it in the Vercel project's Production environment variables and redeploy.
-- `LIT_ACCESS_PASSWORD=off`: no gate, on purpose (the site is open to anyone with the address).
-- Not set anywhere else (local dev, tests, Vercel previews): no gate.
+- Not set, empty or `off`: no gate, in every environment.
 
 The login picker shows an **Admin** badge on admins (`lit_login_users()` returns `isAdmin`).
 

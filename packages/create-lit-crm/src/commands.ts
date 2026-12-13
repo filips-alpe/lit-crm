@@ -69,7 +69,7 @@ export const NEON_DASHBOARD_STEP =
 
 export const LINK_NEXT_STEPS = `Next:
   vercel env add AUTH_SECRET production          (a long random string)
-  vercel env add LIT_ACCESS_PASSWORD production  (the site password; 'off' opts out)
+  vercel env add LIT_ACCESS_PASSWORD production  (optional: one shared password for the site)
   git push                                       (Vercel deploys every push)
 Then create the first admin as the README's "First run" section says.`;
 
