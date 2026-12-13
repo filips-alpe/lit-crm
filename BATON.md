@@ -41,7 +41,7 @@ Known noise: `bun run lint` warns on `project.inlang/.lix/README.md` (pre-existi
 
 ## Owner-only actions
 
-- npm: publish `create-lit-crm` (check the name is free first) after L8; until then it runs as `bunx github:filips-alpe/lit-crm#<tag>` or from a checkout.
+- ~~npm: publish `create-lit-crm` after L8.~~ Not yet (owner, 2026-12-13): it runs as `bunx github:filips-alpe/lit-crm#<tag>` or from a checkout.
 - GitHub: tick "Template repository" on filips-alpe/lit-crm (already public), and tag a first release (e.g. `v0.1.0`) after L8.
 - Live check: click the Deploy button once with a real Vercel + Neon account; run `create-lit-crm link` for real once.
 - Still open from the previous baton (do NOT queue work for them): (A) point-check function vs (B) trimmed oracle; existing `ownerId` data becoming visible before the migrations go to staging/prod; whether `ownerId` gets an editable UI; applying the pending migrations to staging/prod.
