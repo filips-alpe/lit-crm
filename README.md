@@ -73,6 +73,18 @@ bun run ext uninstall <id>
 
 `uninstall` removes the routes folder too. Extensions run as code in the app, so only install ones you trust.
 
+An extension that needs npm packages lists them in `extension.json` with exact versions:
+
+```json
+{
+  "id": "clio",
+  "dependencies": { "date-fns": "4.1.0" },
+  "devDependencies": { "@types/x": "2.0.1" }
+}
+```
+
+`install` adds them with `bun add --exact` (and `--dev`). It refuses ranges, tags and URLs (`^1.2.3`, `latest`, `github:...`) before copying anything. A package core's `package.json` already lists is never changed: the same exact version is skipped, any other spec is reported as a conflict and core's stays. `uninstall` leaves the packages installed (another extension may use them) and lists them so you can `bun remove` the unused ones.
+
 ### Concurrent edits
 
 Core refuses stale record writes instead of overwriting them. An extension route that edits records opts in with the same pieces the core form uses:

@@ -4,7 +4,7 @@ title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
 status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 10:54'
+updated_date: '2026-12-13 10:58'
 labels:
   - feature
 dependencies: []
@@ -32,4 +32,6 @@ Let anyone create a lit-crm project and deploy it with push-to-deploy. lit-crm b
 
 <!-- SECTION:NOTES:BEGIN -->
 L1 (Session 39): extensions may ship src/extensions/<id>/hooks.server.ts exporting handle; src/extensions/serverHooks.ts discovers them (id order) and src/hooks.server.ts runs them via sequence before core's handle (paraglide, session, /x/ guard). A handle that returns without resolve ends the request (gate pattern). Unit tests in serverHooks.test.ts; README Extensions updated.
+
+L2 (Session 40): extension.json may list dependencies/devDependencies with exact versions. scripts/extensions/deps.ts reads and plans them; ext install refuses ranges/tags/urls before copying, adds new packages with bun add --exact [--dev], never changes a package core's package.json lists (same exact version skipped, other spec reported as a conflict, core kept). ext uninstall leaves packages and lists them. Tests: scripts/extensions/deps.test.ts. README Extensions documents it.
 <!-- SECTION:NOTES:END -->
