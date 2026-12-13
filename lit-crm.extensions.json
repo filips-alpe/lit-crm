@@ -1,0 +1,9 @@
+{
+  "extensions": [
+    {
+      "source": "https://github.com/filips-alpe/lit-crm-seeds",
+      "path": "extension",
+      "ref": "85d7a5b8701c605827390c1db691e8c6f1e0d21b"
+    }
+  ]
+}

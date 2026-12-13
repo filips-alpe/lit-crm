@@ -85,6 +85,31 @@ An extension that needs npm packages lists them in `extension.json` with exact v
 
 `install` adds them with `bun add --exact` (and `--dev`). It refuses ranges, tags and URLs (`^1.2.3`, `latest`, `github:...`) before copying anything. A package core's `package.json` already lists is never changed: the same exact version is skipped, any other spec is reported as a conflict and core's stays. `uninstall` leaves the packages installed (another extension may use them) and lists them so you can `bun remove` the unused ones.
 
+### Project manifest: `lit-crm.extensions.json`
+
+A project lists the extensions it uses in `lit-crm.extensions.json` at the repo root, and `bun run ext sync` installs every entry (replacing earlier installs). `vercel-build` runs `ext sync` before migrations, so a deploy gets exactly the extensions the manifest names, and a failed download stops the deploy before the database changes.
+
+```json
+{
+  "extensions": [
+    {
+      "source": "https://github.com/filips-alpe/lit-crm-seeds",
+      "path": "extension",
+      "ref": "<full commit sha>"
+    },
+    { "source": "extensions/my-ext" }
+  ]
+}
+```
+
+- `source` is a local path (relative to the repo root) or a git URL. A git source needs `ref` set to a full commit sha (no branches or tags, so a build is reproducible); github.com sources are downloaded as a codeload tarball, other hosts with a shallow `git fetch` of that commit. A local path takes no `ref`.
+- `path` is the folder inside the source that holds the extension, as for `install --path`.
+- What `sync` installs is build output: it writes a `.gitignore` in `src/extensions/` (and `src/routes/(app)/x/`) listing those folders, so they are never committed. A local extension you develop in place, with `source` pointing at `src/extensions/<id>` itself, is left as is and stays committed.
+- `sync` merges message keys into `messages/` like `install`. On Vercel that is part of the build; locally, do not commit those keys (`bun run ext uninstall <id>` removes them again).
+- Dropping an entry does not uninstall it locally; run `bun run ext uninstall <id>`.
+
+The default manifest holds the `franklin` demo extension at a pinned lit-crm-seeds commit; bump its `ref` to ship a newer one, or empty the list for a project without the demo.
+
 ### Concurrent edits
 
 Core refuses stale record writes instead of overwriting them. An extension route that edits records opts in with the same pieces the core form uses:
@@ -311,6 +336,6 @@ bun run build
 bun run preview
 ```
 
-Vercel runs `vercel-build`, which applies migrations with `prisma migrate deploy` and builds. Before that it runs `scripts/install-franklin-extension.sh`, which installs the `franklin` extension from lit-crm-seeds at the commit pinned in `SEEDS_REF`, so production has the demo renderers and per-user dashboards. Bump `SEEDS_REF` to ship a newer extension.
+Vercel runs `vercel-build`, which applies migrations with `prisma migrate deploy` and builds. Before that it runs `bun run ext sync`, which installs the extensions `lit-crm.extensions.json` lists (by default the `franklin` extension from lit-crm-seeds at a pinned commit, so production has the demo renderers and per-user dashboards); see [Project manifest](#project-manifest-lit-crmextensionsjson).
 
 The login picker shows an **Admin** badge on admins (`lit_login_users()` returns `isAdmin`).

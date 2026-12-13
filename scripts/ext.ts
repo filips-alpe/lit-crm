@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -15,6 +15,13 @@ import {
   planDependencies,
   readDependencies,
 } from './extensions/deps';
+import {
+  MANIFEST_FILE,
+  isGitSource,
+  parseManifest,
+  syncManifest,
+  writeSyncIgnore,
+} from './extensions/manifest';
 
 const ROOT = resolve(import.meta.dirname, '../src/extensions');
 const APP = resolve(import.meta.dirname, '..');
@@ -32,6 +39,10 @@ const USAGE = `Usage: bun run ext <command>
   uninstall <id>                     remove src/extensions/<id>, its routes and message keys
                                      (npm packages it added stay; the command lists them)
   list                               show installed extensions
+  sync                               install every extension lit-crm.extensions.json lists
+                                     (local paths, or git URLs pinned to a full commit sha;
+                                     replaces earlier installs; the installed folders are
+                                     gitignored as build output)
 
 Extensions are code that runs in the app: only install ones you trust.`;
 
@@ -45,37 +56,58 @@ function compileMessages(): void {
   );
 }
 
-const isGit = (s: string) => /^(https?:\/\/|git@|ssh:\/\/)/.test(s) || s.endsWith('.git');
+/** Install the extension folder `source`: dependencies, files, routes, messages. */
+function installFrom(source: string, force: boolean): string {
+  // Validate before copying anything: a range refuses the whole install.
+  const core = JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8'));
+  const plan = planDependencies(readDependencies(source), core);
+  const { id, replaced } = installExtension(source, ROOT, {
+    force,
+    messagesDir: MESSAGES,
+    routesDir: ROUTES,
+  });
+  for (const conflict of plan.conflicts) console.warn(`Dependency conflict: ${conflict}`);
+  for (const args of bunAddCommands(plan)) {
+    console.log(`bun ${args.join(' ')}`);
+    execFileSync('bun', args, { cwd: APP, stdio: 'inherit' });
+  }
+  compileMessages();
+  console.log(`${replaced ? 'Replaced' : 'Installed'} "${id}" in src/extensions/${id}`);
+  return id;
+}
 
 function install(source: string, force: boolean, sub?: string): void {
   let dir = resolve(source);
   let tmp: string | null = null;
-  if (isGit(source)) {
+  if (isGitSource(source)) {
     tmp = mkdtempSync(join(tmpdir(), 'ext-clone-'));
     execFileSync('git', gitCloneArgs(source, tmp), { stdio: 'inherit' });
     dir = tmp;
   }
   try {
-    const source = resolveSubdir(dir, sub);
-    // Validate before copying anything: a range refuses the whole install.
-    const core = JSON.parse(readFileSync(join(APP, 'package.json'), 'utf8'));
-    const plan = planDependencies(readDependencies(source), core);
-    const { id, replaced } = installExtension(source, ROOT, {
-      force,
-      messagesDir: MESSAGES,
-      routesDir: ROUTES,
-    });
-    for (const conflict of plan.conflicts) console.warn(`Dependency conflict: ${conflict}`);
-    for (const args of bunAddCommands(plan)) {
-      console.log(`bun ${args.join(' ')}`);
-      execFileSync('bun', args, { cwd: APP, stdio: 'inherit' });
-    }
-    compileMessages();
-    console.log(`${replaced ? 'Replaced' : 'Installed'} "${id}" in src/extensions/${id}`);
+    installFrom(resolveSubdir(dir, sub), force);
     console.log('Set `rendererId` on any types that should use its renderers, then restart dev.');
   } finally {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+async function sync(): Promise<void> {
+  const file = join(APP, MANIFEST_FILE);
+  if (!existsSync(file)) {
+    console.log(`No ${MANIFEST_FILE}: nothing to sync.`);
+    return;
+  }
+  const entries = parseManifest(readFileSync(file, 'utf8'), MANIFEST_FILE);
+  const { installed, inPlace } = await syncManifest(entries, {
+    appDir: APP,
+    root: ROOT,
+    install: (dir) => installFrom(dir, true),
+  });
+  writeSyncIgnore(ROOT, installed);
+  writeSyncIgnore(ROUTES, installed);
+  for (const id of inPlace) console.log(`"${id}" is already in src/extensions/${id}: left as is.`);
+  console.log(`Synced ${installed.length + inPlace.length} extension(s) from ${MANIFEST_FILE}.`);
 }
 
 try {
@@ -95,6 +127,8 @@ try {
           'Remove unused ones with `bun remove <name>`.',
       );
     }
+  } else if (cmd === 'sync' && !arg) {
+    await sync();
   } else if (cmd === 'list') {
     const found = listExtensions(ROOT, { routesDir: ROUTES });
     if (!found.length) console.log('No extensions installed.');

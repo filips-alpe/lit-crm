@@ -4,7 +4,7 @@ title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
 status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 10:58'
+updated_date: '2026-12-13 11:04'
 labels:
   - feature
 dependencies: []
@@ -34,4 +34,6 @@ Let anyone create a lit-crm project and deploy it with push-to-deploy. lit-crm b
 L1 (Session 39): extensions may ship src/extensions/<id>/hooks.server.ts exporting handle; src/extensions/serverHooks.ts discovers them (id order) and src/hooks.server.ts runs them via sequence before core's handle (paraglide, session, /x/ guard). A handle that returns without resolve ends the request (gate pattern). Unit tests in serverHooks.test.ts; README Extensions updated.
 
 L2 (Session 40): extension.json may list dependencies/devDependencies with exact versions. scripts/extensions/deps.ts reads and plans them; ext install refuses ranges/tags/urls before copying, adds new packages with bun add --exact [--dev], never changes a package core's package.json lists (same exact version skipped, other spec reported as a conflict, core kept). ext uninstall leaves packages and lists them. Tests: scripts/extensions/deps.test.ts. README Extensions documents it.
+
+L3 (Session 41): lit-crm.extensions.json at the repo root lists extensions ({ source: local path | git URL, path?, ref? }; git sources need a full commit sha). `bun run ext sync` (scripts/extensions/manifest.ts) installs every entry with --force: local paths where they are (an entry that already is src/extensions/<id> is left in place), github.com via the codeload tarball, other git hosts via a shallow fetch of the sha. Synced folders are gitignored by a self-ignoring .gitignore that sync writes in src/extensions/ and src/routes/(app)/x/. vercel-build runs ext sync; the default manifest pins franklin at 85d7a5b (unchanged demo deploy); scripts/install-franklin-extension.sh removed. hooks.server.ts now counts as an extension entry point. Tests: scripts/extensions/manifest.test.ts (local git fixture repo).
 <!-- SECTION:NOTES:END -->

@@ -21,6 +21,7 @@ const ENTRY_POINTS = {
   nav: 'nav.ts',
   recordActions: 'recordActions.ts',
   shell: 'shell/index.ts',
+  hooks: 'hooks.server.ts',
 } as const;
 type Contribution = keyof typeof ENTRY_POINTS;
 
