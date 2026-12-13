@@ -1,6 +1,6 @@
 # BATON log (agent-owned: append/Edit only)
 
-Status: done
+Status: running
 
 ## Done
 
@@ -51,4 +51,4 @@ Status: done
 
 ## Next step
 
-None: the queue is done. Only the open owner decisions in BATON.md remain: (A) point-check function vs (B) trim the oracle (Franklin seed now 115 s, see Sessions 37-38); existing `ownerId` data becoming visible before the migrations go to staging/prod; whether `ownerId` gets an editable UI. Also owner-only: apply the new migrations (incl. `20261211120000_project_file_owner_delete`) to staging/prod.
+L1 (extension server hooks), from the Order in BATON.md. New baton since 2026-12-13 (LIT-39, community projects): Sessions 1-38 above belong to the previous baton (RLS/ownerId, `git show c6aa4ea:BATON.md`); number new sessions from 39 and start each line with its step id.
