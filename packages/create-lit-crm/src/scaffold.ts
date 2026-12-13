@@ -46,11 +46,19 @@ export function makeRunner(quiet = false): Run {
 }
 
 export const USAGE = `Usage: create-lit-crm <dir> [--ref <tag|sha|branch>] [--no-demo] [--ext <source>]...
+       create-lit-crm link [--dry-run]     (inside a project)
+       create-lit-crm upgrade [--ref <ref>] (inside a project)
 
   --ref <ref>      lit-crm version to start from (default: the latest vX.Y.Z tag, else main)
   --no-demo        leave the franklin demo extension out of ${MANIFEST_FILE}
   --ext <source>   add an extension: a local path, or <git url>#<full sha>[:<subdir>]
                    (repeatable)
+
+  link             gh repo create --private --source . --push, vercel link, vercel git connect,
+                   vercel integration add neon; each printed before it runs, done steps skipped.
+                   --dry-run prints only.
+  upgrade          fetch <ref> (default: the latest vX.Y.Z tag on upstream, else main) from
+                   upstream, merge it, bun install, ext sync, check; stops on conflicts.
 
 Environment: LIT_CRM_SOURCE overrides where lit-crm is fetched from (default ${DEFAULT_SOURCE}).`;
 

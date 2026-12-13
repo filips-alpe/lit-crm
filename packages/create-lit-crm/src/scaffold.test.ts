@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { UpgradeConflict, upgrade } from './commands.ts';
 import {
   type Options,
+  type Run,
   UsageError,
   latestVersionTag,
   makeRunner,
@@ -159,6 +161,31 @@ writeFileSync('.synced', process.argv.slice(2).join(' ') + '\\n' + readFileSync(
     sh(dir, 'fetch', '-q', 'upstream', 'main');
     sh(dir, 'merge', '-q', '--no-edit', 'FETCH_HEAD');
     expect(readFileSync(join(dir, 'VERSION'), 'utf8')).toBe('main\n');
+  });
+
+  it('upgrade merges the latest tag with real git, and stops on a real conflict', () => {
+    make({ dir: 'proj-up', ref: 'v0.1.0' });
+    const dir = join(tmp, 'proj-up');
+    const bun: string[] = [];
+    const gitOnly: Run = (cmd, args, o) => {
+      if (cmd === 'git') return run(cmd, args, o);
+      bun.push([cmd, ...args].join(' '));
+      return '';
+    };
+    expect(upgrade({}, { cwd: dir, run: gitOnly })).toMatchObject({
+      ref: 'v0.2.0',
+      merged: true,
+    });
+    expect(readFileSync(join(dir, 'VERSION'), 'utf8')).toBe('0.2.0\n');
+    expect(bun).toEqual(['bun install', 'bun run ext sync', 'bun run check']);
+    expect(upgrade({}, { cwd: dir, run: gitOnly }).merged).toBe(false);
+
+    write(dir, { VERSION: 'edited by the project\n' });
+    sh(dir, 'commit', '-qam', 'project edits a core file');
+    expect(() => upgrade({ ref: 'main' }, { cwd: dir, run: gitOnly })).toThrow(UpgradeConflict);
+    expect(sh(dir, 'diff', '--name-only', '--diff-filter=U')).toBe('VERSION');
+    sh(dir, 'merge', '--abort');
+    expect(sh(dir, 'status', '--porcelain')).toBe('');
   });
 
   it('--no-demo with --ext writes only the given extensions', () => {

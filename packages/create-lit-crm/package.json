@@ -8,7 +8,8 @@
   },
   "files": [
     "src/cli.ts",
-    "src/scaffold.ts"
+    "src/scaffold.ts",
+    "src/commands.ts"
   ],
   "engines": {
     "bun": ">=1.1"

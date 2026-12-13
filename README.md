@@ -46,6 +46,11 @@ bun packages/create-lit-crm/src/cli.ts ../my-crm [--ref <tag|sha|branch>] [--no-
 
 It fetches lit-crm at the ref (default: the latest `vX.Y.Z` tag, else `main`), commits on top of it with `upstream` set (so updates are plain merges), writes `lit-crm.extensions.json` (franklin unless `--no-demo`, plus each `--ext`: a local path or `<git url>#<full sha>[:<subdir>]`), copies `.env.example` to `.env`, then runs `bun install` and `bun run ext sync`. `LIT_CRM_SOURCE` overrides where lit-crm is fetched from. Its tests: `cd packages/create-lit-crm && bun run test`.
 
+Inside the project, two more commands:
+
+- `create-lit-crm link [--dry-run]` connects it to GitHub, Vercel and Neon: `gh repo create <dir name> --private --source . --push`, `vercel link`, `vercel git connect`, `vercel integration add neon`. Each command is printed before it runs; `--dry-run` only prints them. Steps already done (an `origin` remote, a `.vercel/project.json`) are skipped, so a run that stopped halfway can be repeated. If your vercel CLI cannot add Neon, it prints the dashboard step instead. Afterwards set `AUTH_SECRET` and `LIT_ACCESS_PASSWORD` (`vercel env add ... production`) and push.
+- `create-lit-crm upgrade [--ref <ref>]` fetches the ref from `upstream` (default: its latest `vX.Y.Z` tag, else `main`), merges it, then runs `bun install`, `bun run ext sync` and `bun run check`. It refuses a dirty working tree. On merge conflicts it stops, lists the files and prints how to finish (`git add -A && git commit --no-edit`, then install, sync, check) or give up (`git merge --abort`).
+
 Functions run in `fra1` (Frankfurt), set by `regions` in `vercel.json`. Put them next to your database: if your Neon database is in another region, change that one line to the matching [Vercel region](https://vercel.com/docs/regions).
 
 CI (`.github/workflows/ci.yml`) runs `bun run check`, `bun run lint` and the DB-free `unit` tests on every push and pull request. It needs no secrets.

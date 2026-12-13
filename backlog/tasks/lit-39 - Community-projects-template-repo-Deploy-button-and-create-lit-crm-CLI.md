@@ -4,7 +4,7 @@ title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
 status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 11:37'
+updated_date: '2026-12-13 11:43'
 labels:
   - feature
 dependencies: []
@@ -46,4 +46,6 @@ L4c (session 44): README 'First run: users and demo data' (fresh DB = schema + R
 L5 (session 45): vercel.json (regions fra1, change to the Neon DB region), .github/workflows/ci.yml (bun install --frozen-lockfile, prisma generate, paraglide-js compile, check, lint, vitest --project unit; no secrets; verified in a fresh clone with empty env: the two generate steps are required, then all green), README 'Create your own project' with Deploy-to-Vercel button (env AUTH_SECRET + LIT_ACCESS_PASSWORD, Neon via stores integration neon/neon, slugs unverified until the owner's live click) and 'Updating from upstream' (--allow-unrelated-histories the first time from a template copy).
 
 L6 (Session 46): packages/create-lit-crm (bun TS, bin src/cli.ts, no runtime deps, own tsconfig/vitest config; test + check scripts, run in CI). create-lit-crm <dir> [--ref] [--no-demo] [--ext <path | url#sha[:subdir]>]: ref defaults to highest vX.Y.Z tag else main; git init, upstream remote, shallow fetch, project commit on top of the upstream commit (upgrades are plain merges), manifest (franklin unless --no-demo, plus --ext), .env from .env.example, bun install, ext sync. LIT_CRM_SOURCE overrides the source. All commands go through an injectable Run. Tests: 13 with a local fixture git repo; smoke against this repo --no-demo ok. Root package.json has no bin, so bunx github:... does not run it yet.
+
+L7 (session 47): `create-lit-crm link [--dry-run]` (gh repo create --private --source . --push, vercel link, vercel git connect, vercel integration add neon with a dashboard fallback; done steps skipped) and `create-lit-crm upgrade [--ref]` (fetch upstream ref, default latest vX.Y.Z tag else main; merge; bun install, ext sync, check; refuses a dirty tree; UpgradeConflict lists files + finish/abort steps) in packages/create-lit-crm/src/commands.ts. Mocked-runner tests + one real-git conflict test; 28/28. No real cloud commands run.
 <!-- SECTION:NOTES:END -->
