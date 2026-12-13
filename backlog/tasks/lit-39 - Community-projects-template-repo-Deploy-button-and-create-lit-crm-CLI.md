@@ -4,7 +4,7 @@ title: 'Community projects: template repo, Deploy button and create-lit-crm CLI'
 status: In Progress
 assignee: []
 created_date: '2026-12-13 10:39'
-updated_date: '2026-12-13 11:13'
+updated_date: '2026-12-13 11:18'
 labels:
   - feature
 dependencies: []
@@ -40,4 +40,6 @@ L3 (Session 41): lit-crm.extensions.json at the repo root lists extensions ({ so
 L4a (Session 42): fresh Neon-like DB is migratable: neondb_owner (CREATEROLE, not superuser) applied all migrations on empty postgres:17 and can SET ROLE lit_app. prisma/migrationUrl.ts resolves the migrate URL as DIRECT_URL, else DATABASE_URL_UNPOOLED (Vercel Neon integration), else DATABASE_URL; prisma.config.ts uses it. vercel-build no longer copies .env.example (its localhost DIRECT_URL shadowed the integration env). App starts with only DATABASE_URL(_UNPOOLED) + AUTH_SECRET. Gate = L4b, first-run docs + full .env.example = L4c.
 
 L4b (Session 43): core access gate src/lib/accessGate.server.ts, first in hooks.server.ts. LIT_ACCESS_PASSWORD set = HTTP Basic auth (any user); unset + VERCEL_ENV=production = 503 'Set LIT_ACCESS_PASSWORD' page; unset elsewhere = open; 'off' = open on purpose. 7 unit tests + preview smoke. README 'Access gate'.
+
+L4c (session 44): README 'First run: users and demo data' (fresh DB = schema + RLS roles + 3 system types, no users; first admin via one owner-role SQL INSERT, verified on postgres:17 with a Neon-like owner; franklin via ext sync brings no data; seeds loader is destructive). .env.example lists every variable with a comment (DATABASE_URL_UNPOOLED, SHADOW_DATABASE_URL, LIT_ACCESS_PASSWORD, VERCEL_ENV, test-only vars).
 <!-- SECTION:NOTES:END -->

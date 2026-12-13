@@ -348,3 +348,22 @@ Sign-in is username-only until real auth lands (LIT-10), so anyone who reaches `
 - Not set anywhere else (local dev, tests, Vercel previews): no gate.
 
 The login picker shows an **Admin** badge on admins (`lit_login_users()` returns `isAdmin`).
+
+### First run: users and demo data
+
+A fresh database gets only what the migrations create: the schema, the row-level security roles (`lit_app`, `lit_gateway`) and the three built-in system types (`saved-filter`, `record-template`, `file`). There are no users, projects or records, so `/login` shows "No users yet." and nobody can sign in.
+
+**Create the first admin** once, as the database owner (Neon's SQL editor, or `psql` on `DATABASE_URL_UNPOOLED`):
+
+```sql
+INSERT INTO lit_user (id, username, name, "isAdmin", "updatedAt")
+VALUES (gen_random_uuid()::text, 'admin', 'Admin', true, now());
+```
+
+Sign in as that user and add everyone else, groups and grants under **Admin** (`/admin`).
+
+**With franklin** (the default `lit-crm.extensions.json`): `ext sync` installs only the extension, meaning the Franklin renderers, per-user dashboards and messages. It loads no data. To get the demo corpus, run the lit-crm-seeds loader against the database (see [Franklin and Jefferson demo data](#franklin-and-jefferson-demo-data)). It **deletes all users, projects, types and records** first, so run it before you create your own users, and never on a database with real data. The corpus brings its own users; if none of them is an admin, set `"isAdmin" = true` on one with SQL as above.
+
+**Without franklin** (remove its entry from `lit-crm.extensions.json`): the same empty database. Types use the default record view and every user gets the generic dashboard.
+
+For local development, `bunx prisma db seed` loads the small fixture instead (admin `alice`, plus `bob`). It is destructive too: never point it at a deployed database.
