@@ -19,8 +19,9 @@ const dirname =
 
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
-  // storybook-static is build output; watching it reloads pages and grows dev-server memory until OOM.
-  server: { watch: { ignored: ['**/storybook-static/**'] } },
+  // Build output and agent scratch (worktrees, .workflow ledgers) are not app code: watching them
+  // reloads pages and grows dev-server memory until OOM.
+  server: { watch: { ignored: ['**/storybook-static/**', '**/.claude/**', '**/.workflow/**', '**/.omc/**'] } },
   plugins: [
     tailwindcss(),
     sveltekit(),
