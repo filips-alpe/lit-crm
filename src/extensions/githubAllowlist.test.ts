@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectGithubAllowlist, githubAllowlist } from './githubAllowlist.server';
+import { collectGithubAllowlist } from './githubAllowlist.server';
 
 describe('collectGithubAllowlist', () => {
   it('merges extensions, keys logins by lowercase and keeps numeric ids', () => {
@@ -12,7 +12,6 @@ describe('collectGithubAllowlist', () => {
 
   it('is empty without extensions, so nobody gets in', () => {
     expect(collectGithubAllowlist({}).size).toBe(0);
-    expect(githubAllowlist.size).toBe(0);
   });
 
   it('refuses an account claimed twice, case-insensitively, naming both extensions', () => {

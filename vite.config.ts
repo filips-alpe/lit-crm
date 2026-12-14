@@ -19,6 +19,8 @@ const dirname =
 
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
+  // storybook-static is build output; watching it reloads pages and grows dev-server memory until OOM.
+  server: { watch: { ignored: ['**/storybook-static/**'] } },
   plugins: [
     tailwindcss(),
     sveltekit(),
